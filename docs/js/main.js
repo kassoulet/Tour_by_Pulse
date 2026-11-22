@@ -145,8 +145,9 @@ function crtLayout() {
   scanChk.parentElement.title = ok ? 'CRT scanlines (C)' : 'CRT scanlines unavailable: the window is too small (needs at least 2 device pixels per source row)';
   scanChk.checked = ok && crtWanted;
   const on = ok && crtWanted; stage.classList.toggle('scan', on);
-  for (const el of [canvas, scanEl]) {
-    if (on) { Object.assign(el.style, { objectFit: 'fill', position: 'absolute', inset: '0', margin: 'auto', width: (k * W / dpr) + 'px', height: (k * H / dpr) + 'px' }); }
+  // canvas: always an integer multiple of the source in device px (no resampling) once k >= 1; the overlay only with CRT on
+  for (const [el, sized] of [[canvas, k >= 1], [scanEl, on]]) {
+    if (sized) { Object.assign(el.style, { objectFit: 'fill', position: 'absolute', inset: '0', margin: 'auto', width: (k * W / dpr) + 'px', height: (k * H / dpr) + 'px' }); }
     else for (const p of ['objectFit', 'position', 'inset', 'margin', 'width', 'height']) el.style[p] = '';
   }
   if (on && scanEl.height !== H * k) drawScan(k);
