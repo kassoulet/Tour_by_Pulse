@@ -6,7 +6,7 @@ import { displaceLWE } from '../docs/js/fx/scene3d-disp.js';
 const A = new URL('../docs/assets/', import.meta.url), G = new URL('../re/dt_scene3d/gt/', import.meta.url);
 const assets = { bin: (n) => new Uint8Array(fs.readFileSync(new URL(n.toLowerCase(), A))) };
 import { execSync } from 'node:child_process';
-globalThis.__img = (b) => { const f = '/tmp/_img.png'; fs.writeFileSync(f, b); const raw = execSync(`python3 -c "from PIL import Image;import sys;sys.stdout.buffer.write(Image.open('${f}').convert('RGB').tobytes())"`, { maxBuffer: 1 << 26 }); const rgb = new Uint32Array(raw.length / 3); for (let i = 0; i < rgb.length; i++) rgb[i] = (raw[i * 3] << 16) | (raw[i * 3 + 1] << 8) | raw[i * 3 + 2]; return { rgb }; };
+globalThis.__img = (b) => { const f = process.env.HOME + '/tmp/claude/_img.png'; fs.writeFileSync(f, b); const raw = execSync(`python3 -c "from PIL import Image;import sys;sys.stdout.buffer.write(Image.open('${f}').convert('RGB').tobytes())"`, { maxBuffer: 1 << 26 }); const rgb = new Uint32Array(raw.length / 3); for (let i = 0; i < rgb.length; i++) rgb[i] = (raw[i * 3] << 16) | (raw[i * 3 + 1] << 8) | raw[i * 3 + 2]; return { rgb }; };
 const cases = [['tentacle.exp', 'tentacle_100'], ['tentacle.exp', 'tentacle_200'], ['unrdisp.lwe', 'unrdisp_100'], ['unrdisp.lwe', 'unrdisp_250'], ['box3.exp', 'box3_100'], ['hires.exp', 'hires_100'], ['camel8.exp', 'camel8_100']];
 let bad = 0;
 for (const [file, gtn] of cases) {

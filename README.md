@@ -38,7 +38,7 @@ Reference (needs `pip install unicorn capstone pillow numpy`):
 ```sh
 cd re && python3 boot.py                        # ~40 s, makes state.bin
 python3 golden.py 0 153 0.033333 golden/full    # the original's frames (EVERY=15 to keep one in 15; ~25 min)
-cd .. && node tools/replay.mjs re/golden/full /tmp/replay && python3 tools/cmp-all.py re/golden/full /tmp/replay
+cd .. && node tools/replay.mjs re/golden/full ~/tmp/claude/replay && python3 tools/cmp-all.py re/golden/full ~/tmp/claude/replay
 ```
 Music clock: the player follows libopenmpt, so `docs/assets/xm_times.json` (made by `tools/openmpt_times.py`) gives the exact start time of every (order,row).
 

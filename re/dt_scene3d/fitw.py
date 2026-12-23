@@ -1,5 +1,6 @@
+import os
 import json,numpy as np,struct,sys
-S='/tmp/claude-1000/-home-gautier-SynologyDrive-code-current-demoports/4a6b9f3e-e5e0-45de-8028-f20db5171c61/scratchpad'
+S=os.path.expanduser('~/tmp/claude/claude-1000/-home-gautier-SynologyDrive-code-current-demoports/4a6b9f3e-e5e0-45de-8028-f20db5171c61/scratchpad')
 def filepos(f):
     b=open('/home/gautier/SynologyDrive/code/current/demoports/tour_by_pulse/docs/assets/%s.exp'%f,'rb').read()
     nobj,ncam,nnull,nlight,npart,nmat=struct.unpack_from('<6I',b,4); p=32+121*nmat

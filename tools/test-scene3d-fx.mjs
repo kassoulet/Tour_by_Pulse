@@ -1,4 +1,4 @@
-// tools/test-scene3d-fx.mjs - displace247 against the original (re/dt_scene3d/disp_gt.py dumps).  usage: node tools/test-scene3d-fx.mjs /tmp/disp_hires.json "hires.exp 20.0 0.0" "wscene1 box02 0.3 -0.04 0.17+0.04*sin(Frame*0.002)" displace247
+// tools/test-scene3d-fx.mjs - displace247 against the original (re/dt_scene3d/disp_gt.py dumps).  usage: node tools/test-scene3d-fx.mjs ~/tmp/claude/disp_hires.json "hires.exp 20.0 0.0" "wscene1 box02 0.3 -0.04 0.17+0.04*sin(Frame*0.002)" displace247
 import fs from 'node:fs';
 import { nodeAssets } from './render.mjs';
 import { FX, Buf, compileExpr } from '../docs/js/core.js';
@@ -19,4 +19,4 @@ if (fs.existsSync(jf + '.raw')) { // whole frame of the last step
   const ref = new Uint32Array(fs.readFileSync(jf + '.raw').buffer.slice(0)); let sum = 0, same = 0; for (let i = 0; i < ref.length; i++) { const a = last[i], b = ref[i]; if (a === b) same++; sum += Math.abs((a >> 16 & 255) - (b >> 16 & 255)) + Math.abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.abs((a & 255) - (b & 255)); }
   console.log('last frame: identical', (100 * same / ref.length).toFixed(2) + '%', 'mean|err| per channel', (sum / ref.length / 3).toFixed(3));
 }
-if (process.argv.includes('--png') && last) { const w = (name, d) => fs.writeFileSync(name, Buffer.concat([Buffer.from('P6\n640 480\n255\n'), Buffer.from(Uint8Array.from({ length: 640 * 480 * 3 }, (_, i) => (d[(i / 3) | 0] >> (16 - 8 * (i % 3))) & 255))])); w('/tmp/fx_js.ppm', last); w('/tmp/fx_ref.ppm', new Uint32Array(fs.readFileSync(jf + '.raw').buffer.slice(0))); }
+if (process.argv.includes('--png') && last) { const w = (name, d) => fs.writeFileSync(name, Buffer.concat([Buffer.from('P6\n640 480\n255\n'), Buffer.from(Uint8Array.from({ length: 640 * 480 * 3 }, (_, i) => (d[(i / 3) | 0] >> (16 - 8 * (i % 3))) & 255))])); w(process.env.HOME + '/tmp/claude/fx_js.ppm', last); w(process.env.HOME + '/tmp/claude/fx_ref.ppm', new Uint32Array(fs.readFileSync(jf + '.raw').buffer.slice(0))); }
