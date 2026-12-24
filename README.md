@@ -42,6 +42,8 @@ cd .. && node tools/replay.mjs re/golden/full ~/tmp/claude/replay && python3 too
 ```
 Music clock: the player follows libopenmpt, so `docs/assets/xm_times.json` (made by `tools/openmpt_times.py`) gives the exact start time of every (order,row).
 
+**Firefox: picture slightly early.** Reading the browser's `AudioContext.outputLatency` can freeze the page for good in Firefox (seen on other demos with the same kind of player, cause unknown), so since 2026-12-24 the player does not read it there and the picture runs ahead of the sound by the output delay, which is not measured. Headless Firefox, load + Play + seek: 0 of 16 loads froze with the read, 0 of 15 without it.
+
 ## Credits
 Demo, music and assets © Pulse, Pygmy Projects, Virtual Dreams (1998): camel, silver eagle, unreal, fndr, visualize, falcon. Music played with
 [chiptune3](https://github.com/DrSnuggles/chiptune) / libopenmpt. This port and the notes are non-commercial, for study.
