@@ -11,6 +11,10 @@ import { blitBuf } from './fx/engfx.js'; // also registers fillbuffer / buffer_a
 export const PICTURE_RATE = 25175000 / (800 * 525);       // 59.94 Hz
 export const pictureAt = (t) => Math.floor(t * PICTURE_RATE + 1e-6);
 
+// Effects that only prepare a mesh, which the scene event (it runs before them) shows in the next picture: run for the picture before a
+// drawn one too, even if that picture itself is not drawn.
+const MESH = new Set(['displace247', 'displacenorm', 'bomb', 'volume3d', 'clearvolume', 'copyvolume', 'addvolume', 'subvolume', 'mulvolume', 'fadevolume', 'morphvolume', 'plasma1volume', 'metaballs', 'marchingcubes']);
+
 export const Hooks = { loadScene: null, loadAnim: null }; // reserved for 3D / anim modules (loadscene is a no-op in the original script too)
 
 /** Parse script.unr -> [{order,row,cmd,rest,line}] (`;` comments skipped, `@` ends the script). */
@@ -114,7 +118,7 @@ export function makeCtx(assets) {
         if (ev.start[0] > order || (ev.start[0] === order && ev.start[1] > row)) continue;
         if (ev.t0 === null) ev.t0 = this.frame; // `Frame` origin = first run (not creation)
         ev.local = Math.fround(this.frame - ev.t0);
-        if (quiet) { if (ev.impl.skip) ev.impl.skip(ev.state, ev, this); continue; }
+        if (quiet && !(this.drawNext && MESH.has(ev.type))) { if (ev.impl.skip) ev.impl.skip(ev.state, ev, this); continue; }
         try { ev.impl.run(ev.state, ev, this); } catch (err) { ev.failed = true; console.error('effect', ev.type, ev.name, 'failed:', err); }
       }
     },
@@ -212,10 +216,10 @@ export class Engine {
   }
   /** Jump: replay the script from the start up to picture k (tools/seektest.mjs compares with playing). */
   seekPicture(k) { this.reset(); return this._goto(k); }
-  /** Everything that moves is brought forward to picture k without drawing, then the last 2 pictures are drawn: a scene shows the
-   *  mesh that displace247 / bomb / marchingcubes made for the picture before. */
+  /** Everything that moves is brought forward to picture k without drawing the pictures in between, then picture k only is drawn: a slow
+   *  computer that had to draw the skipped ones too would fall further behind. */
   _goto(k) {
-    while (this.k < k) { this.k++; this.update(this.k / PICTURE_RATE, this.k < k - 1); }
+    while (this.k < k) { this.k++; this.ctx.drawNext = this.k === k - 1; this.update(this.k / PICTURE_RATE, this.k < k); }
     return this.bufs.SCREEN;
   }
   seek(t) { return this.seekPicture(Math.max(0, Math.min(pictureAt(t), this.lastPicture))); }

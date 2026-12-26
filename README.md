@@ -29,7 +29,7 @@ screen the reaction-diffusion ran 2.4 times too fast; on a 60 Hz screen nothing 
 a scene restarts at its first picture past the end; a deformed mesh is shown one picture late. Everything else is a function of time. No speed is held by choice.
 
 **Jumps show the same picture as playing**: `node tools/seektest.mjs` plays all 9132 pictures, then jumps to 378 of them: 0 differing; and an irregular screen (1 to 6 pictures per refresh):
-3737 shown, 0 differing. Mean 28 ms, slowest 92 ms in node. `cellrd` has to be simulated from its start: a worker (`js/fx/cellrd-worker.js`) does it once after loading and hands the player a state every 24 pictures; it took 2.9 s in Firefox.
+3737 shown, 0 differing; and with every second picture skipped, both ways round: 9132 shown, 0 differing. Skipped pictures are not drawn, only their state is brought forward. Mean 22 ms, slowest 63 ms in node. `cellrd` has to be simulated from its start: a worker (`js/fx/cellrd-worker.js`) does it once after loading and hands the player a state every 24 pictures; it took 2.9 s in Firefox.
 A jump into that scene before it is done simulates the rest itself (at most 2.7 s in node).
 
 **Against the original**, run in the emulator on the same picture grid (`re/golden_rate.py`, then `tools/cmp-rate.mjs`). Order 18 to 22 was run picture by picture from its start, and one picture in nine compared:
@@ -57,12 +57,14 @@ node tools/cmp-rate.mjs ~/tmp/claude/tour/r8.0 ~/tmp/claude/tour/r16.30 ~/tmp/cl
 | 22.0 | 7848 | 122 | 0 | 1.770 | 21.746 | 95.06 % |
 | 25.0 | 8940 | 20 | 0 | 4.500 | 35.759 | 91.71 % |
 
+`golden_rate.py` needs unicorn (`pip install unicorn`) and `re/state.bin`; capstone only for the disassembly tools. A window depends on the windows recorded before it: between windows the emulated clock takes 0.5 s steps whose place depends on them, and state kept from picture to picture carries that over.
+
 So the port is close but **not** pixel exact (JPEG decoding alone costs about 1 level). Known differences: at 9.0 the original's first picture does not show the 3D object yet, the port's does (11.7); the exploding tentacle (12.34).
 The first pictures of 22.0 and 25.0 are the emulator's fault: it took 0.5 s steps before those windows, which changes the state of the scene before. No window has a higher mean error than with the old engine (before / after compared for 0.0 to 22.0);
 16.30 went from 22 to 58 exact pictures of 60. The older check at 30 pictures/s (`tools/replay.mjs`, `tools/cmp-all.py`) gives 1.22 / 255 and 93.6 % before and after.
 
-**In Firefox** (headless, muted, on this machine with a load of 3 to 5; `node tools/fftest.mjs 60`, `node tools/fftest.mjs 144`): 60 new pictures/s at all 8 places tried at 60 Hz, and 60 at 3 places on a simulated 144 Hz screen;
-1 to 10.4 ms per picture, slowest jump 76 ms. The music's position and the player's clock stay within 9 ms of each other as the player reports it (the audio output delay is not included, see below); a picture may be drawn up to 0.3 picture (5 ms) early to keep the motion even.
+**In Firefox** (headless, muted, on this machine with a load of 1 to 2; `node tools/fftest.mjs 60 $(seq -s, 1 5 147)`, the same with `144`), tested every 5 s, 30 places: 60.0 to 60.3 new pictures/s at 60 Hz,
+59.8 to 60.3 on a simulated 144 Hz screen. 1 to 7.5 ms per picture, worst single picture 14 ms, slowest jump 61 ms. The music's position and the player's clock stay within 12 ms of each other as the player reports it (the audio output delay is not included, see below); a picture may be drawn up to 0.3 picture (5 ms) early to keep the motion even.
 Not checked: Chrome, full screen, the sound (never listened to).
 
 ## Layout
@@ -81,7 +83,7 @@ python3 tools/mkraw.py                 # once (Pillow): build/raw for the node r
 node tools/render.mjs 75 out.ppm       # render the port at t = 75 s
 node tools/test-engine.mjs; node tools/test-volumes.mjs; node tools/test-basic2d.mjs   # self-checks
 ```
-Reference (needs `pip install unicorn capstone pillow numpy`):
+Reference (needs `pip install unicorn pillow numpy`; capstone for the disassembly tools):
 ```sh
 cd re && python3 boot.py                        # ~40 s, makes state.bin
 python3 golden.py 0 153 0.033333 golden/full    # the original's frames (EVERY=15 to keep one in 15; ~25 min)
