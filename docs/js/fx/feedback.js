@@ -29,12 +29,7 @@ FX.register('reebok', {
   },
   run(st, ev, ctx) {
     const out = ev.outputs[0]; if (!out) return;
-    const fr = f32(ctx.frame); if (st.t0 === null) st.t0 = fr;
-    const x0 = (fr - st.t0) * 0.6, e = f32(x0);     // x87: e is stored as float32 for the phases, but the angle uses the unrounded value
-    const a = f32(x0 * 0.006);
-    const de = f32(e - st.prev);
-    for (let i = 0; i < 6; i++) { let p = f32(st.ph[i] - de); if (p < 0) p = f32(p + 256); st.ph[i] = p; }
-    st.prev = f32(st.prev + de);
+    const a = this.skip(st, ev, ctx);
     const W = st.w, D = out.data, tex = st.tex, tbl = st.tbl;
     const cellsX = W >> 3, cellsY = out.h >> 3, sa = f32(Math.sin(a)), ca = f32(Math.cos(a));
     const cxg = f32(st.gw * 0.5), cyg = f32(st.gh * 0.5), kx = f32(320 / st.w), ky = f32(200 / st.h);
@@ -61,6 +56,15 @@ FX.register('reebok', {
         const t = cur; cur = nxt; nxt = t;
       }
     }
+  },
+  skip(st, ev, ctx) {                                    // the six layers' phases, moved by the time since the last picture; returns the angle
+    const fr = f32(ctx.frame); if (st.t0 === null) st.t0 = fr;
+    const x0 = (fr - st.t0) * 0.6, e = f32(x0);     // x87: e is stored as float32 for the phases, but the angle uses the unrounded value
+    const a = f32(x0 * 0.006);
+    const de = f32(e - st.prev);
+    for (let i = 0; i < 6; i++) { let p = f32(st.ph[i] - de); if (p < 0) p = f32(p + 256); st.ph[i] = p; }
+    st.prev = f32(st.prev + de);
+    return a;
   },
 });
 
@@ -312,8 +316,10 @@ function mXform(m, vin, vout, n) {
 }
 const lcgNext = (st) => { st.s = (Math.imul(st.s, 0x41c64e6d) + 0x3039) >>> 0; return (st.s >>> 16) & 0x7fff; };   // Watcom rand()
 /** 0x8b51c/0x8b380: 2500 soft round blobs (radius R, height A) added at random places of a 256x256 8 bit texture. */
+const blobs = {};
 function blobTexture(g, R, A) {                          // g = {s: rand() state}, advanced in place (rand() is a global of the original)
-  const tex = new Uint8Array(65536);
+  if (g.s === blobs.seed && R === blobs.R && A === blobs.A) { g.s = blobs.end; return blobs.tex; }   // (the same again after a jump)
+  const tex = new Uint8Array(65536), seed = g.s;
   for (let n = 0; n < 2500; n++) {
     const be = lcgNext(g) % 255, ae = lcgNext(g) % 255;         // centre y, centre x
     const x0 = ftol(ae - R - 1), x1 = ftol(ae + R + 1), y0 = ftol(be - R - 1), y1 = ftol(be + R + 1);
@@ -324,6 +330,7 @@ function blobTexture(g, R, A) {                          // g = {s: rand() state
       tex[i] = v > 255 ? 255 : v;
     }
   }
+  Object.assign(blobs, { seed, R, A, end: g.s, tex });
   return tex;
 }
 /** 0x35e2c + 0x35e82: recursive glow smear, first along the rows then down the columns: out = sat(in + T[previous out]),
@@ -382,19 +389,28 @@ FX.register('echo5', {
   },
   run(st, ev, ctx) {
     const out = ev.outputs[0]; if (!out) return;
-    const fr = f32(ctx.frame); if (st.t0 === null) st.t0 = fr;
-    const v = st.fexpr(f32(fr - st.t0));
-    st.delta = f32(v - st.prev); st.prev = f32(st.prev + st.delta);
-    echo5Frame(st, out.data);
+    echo5Delta(st, ctx); echo5Frame(st, out.data);
+  },
+  skip(st, ev, ctx) {                                    // the three accumulators only
+    echo5Delta(st, ctx); echo5Turn(st);
+    st.tt = toF32(add(mul(ex(st.delta), ex(f32(0.03))), ex(st.tt)));
   },
 });
+function echo5Delta(st, ctx) {
+  const fr = f32(ctx.frame); if (st.t0 === null) st.t0 = fr;
+  const v = st.fexpr(f32(fr - st.t0));
+  st.delta = f32(v - st.prev); st.prev = f32(st.prev + st.delta);
+}
+function echo5Turn(st) {
+  st.ang = toF32(add(mul(ex(st.delta), ex(0.00425)), ex(st.ang)));
+  st.a2c = f32(st.delta * 3000 + st.a2c);
+}
 export function echo5Frame(st, screen) {
   const { M, vout, tex } = st, { vin, polys, nv } = st.geo;
-  st.ang = toF32(add(mul(ex(st.delta), ex(0.00425)), ex(st.ang)));
+  echo5Turn(st);
   mIdent(M); mRotX(M, st.ang); mRotY(M, toF32(mul(ex(st.ang), ex(1.1)))); mRotZ(M, toF32(mul(ex(st.ang), ex(0.8)))); mScale(M, 2.0, f32(2.6), 2.0);
   mXform(M, vin, vout, nv);
   echo5Wobble(vin, vout, nv, st);
-  st.a2c = f32(st.delta * 3000 + st.a2c);
   const ctx = { screen, tex }, [a, b, c] = st.verts;
   for (const f of polys) {
     const [i, j, k] = f.v, key = Math.trunc((vout[i * 13 + 2] + vout[j * 13 + 2] + vout[k * 13 + 2]) * 0.2);

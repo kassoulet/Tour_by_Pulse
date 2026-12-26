@@ -17,19 +17,19 @@ assert.equal(cl.data[65535], sc.rgb[65535]); assert.equal(cl.data[65536], 0);
 const t = eng.buf('TITLE'), ti = assets.image('title.jpg'); const p = ti.rgb[1000];
 assert.equal(t.data[1000], ((p >> 8) & 0xf800) | ((p >> 5) & 0x7e0) | ((p >> 3) & 31));
 // events present at several times (names in creation order); every effect of the script exists in the original but may not be ported yet
-const at = (s) => { eng.seek(s, 0); return eng.events.map((e) => e.name).join(','); };
+const at = (s) => { eng.seek(s); return eng.events.map((e) => e.name).join(','); };
 const o = (a, b) => tl.times[a][b];
 assert.equal(at(o(0, 5)), 'bbb');
-assert.equal(at(o(8, 0) + 0.01), 'filow,eko5,pa,di,blendpa'.replace(/^/, '')); // bbb deleted at 8 0
-assert.equal(at(o(9, 0) + 0.01), 'bbb,scena2');
-assert.equal(at(o(13, 0) + 0.01), 'bbb,test,nazwa1,nazwa2,nazwa3,nazwa3a,nazwa4,nazwa5,nazwa6,nazwa7,nazwa8,nazwa9'.replace('bbb,', 'bbb,'));
+assert.equal(at(o(8, 0) + 0.02), 'filow,eko5,pa,di,blendpa'.replace(/^/, '')); // bbb deleted at 8 0
+assert.equal(at(o(9, 0) + 0.02), 'bbb,scena2');
+assert.equal(at(o(13, 0) + 0.02), 'bbb,test,nazwa1,nazwa2,nazwa3,nazwa3a,nazwa4,nazwa5,nazwa6,nazwa7,nazwa8,nazwa9'.replace('bbb,', 'bbb,'));
 assert(eng.events.find((e) => e.name === 'scena2' || true));
 // play / suppress / changeBuffers
-eng.seek(o(13, 0) + 0.01, 0); assert(eng.events.find((e) => e.name === 'test').playStart !== null);
-eng.seek(o(16, 30) - 0.05, 0); assert.equal(eng.events.find((e) => e.name === 'bbb').inputs[0].name, 'DREAMS');
-eng.seek(o(16, 30) + 0.01, 0); assert.equal(eng.events.find((e) => e.name === 'nazwa6').suppressed, true); // suppressed, never deleted
+eng.seek(o(13, 0) + 0.02); assert(eng.events.find((e) => e.name === 'test').playStart !== null);
+eng.seek(o(16, 30) - 0.05); assert.equal(eng.events.find((e) => e.name === 'bbb').inputs[0].name, 'DREAMS');
+eng.seek(o(16, 30) + 0.02); assert.equal(eng.events.find((e) => e.name === 'nazwa6').suppressed, true); // suppressed, never deleted
 
-eng.seek(o(25, 63) + 0.1, 0); assert.equal(eng.ended, true);
+eng.update(o(25, 63) + 0.1); assert.equal(eng.ended, true);
 // makeCtx standalone: fillbuffer / Frame origin = first run
 const ctx = makeCtx(assets); const b = ctx.createBuffer('X', 8, 8, 32); b.data.fill(5);
 const ev = ctx.addEvent('fillbuffer', 'f', ['X', 'X', '0']); ctx.step(2.5); assert.equal(b.data[3], 0); assert.equal(ev.local, 0); ctx.step(3); assert.equal(ev.local, 50);

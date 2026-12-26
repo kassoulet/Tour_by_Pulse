@@ -1,9 +1,10 @@
 // main.js - browser player for the JS port of "Tour" (640x480 SCREEN buffer, 32 bit 0x00RRGGBB).
-import { Engine, syntheticTimeline } from './engine.js';
+import { Engine, PICTURE_RATE, pictureAt, syntheticTimeline } from './engine.js';
 import { xmTimeline, timelineFromTable, timeOf } from './xmtime.js';
 import { loadAssets } from './assets.js';
 import { ChiptuneJsPlayer } from '../vendor/chiptune3/chiptune3.js';
 import './fx/index.js';
+import { ahead } from './fx/cellrd.js';
 
 // Chapters = (order,row) where a new part starts in script.unr
 const CHAPTERS = [
@@ -19,8 +20,8 @@ const W = 640, H = 480, img = g.createImageData(W, H), px32 = new Uint32Array(im
 const stage = $('stage');
 
 let eng = null, tl = null, xmData = null, chapters = [], player = null, ctxA = null;
-let playing = false, started = false, tBase = 0, tWall = 0, lastT = -1, lastPos = null, silent = true;
-let showHud = false;
+let playing = false, started = false, tBase = 0, tWall = 0, lastPos = null, silent = true;
+let showHud = false, simulated = false;
 
 const now = () => performance.now() / 1000;
 const curT = () => (playing ? tBase + (now() - tWall) : tBase);
@@ -50,7 +51,19 @@ async function boot() {
   // warm pass: run the first 2 s of every chapter once (script expression compile, material shaders, scene parsing happen on first use, which would hitch the live playback), then back to 0; play() seeks to 0 anyway
   { const T = performance.now(); for (let k = 0; k < chapters.length; k++) { status('preparing ' + (k + 1) + '/' + chapters.length + '…'); await new Promise((r) => setTimeout(r)); try { eng.seek(Math.min(chapters[k].t + 2, eng.endTime - 0.05)); } catch (e) { console.warn('warm', k, e); } }
     eng.seek(0); present(eng.bufs.SCREEN); window.warmMs = performance.now() - T; }
+  simulateAhead();
   $('loading').hidden = true; $('start').hidden = false; status(xmData ? 'ready' : 'ready (silent: tour3.xm missing, timing approximate)');
+}
+
+/** The reaction-diffusion scene (18:0 to 22:0) is a simulation from its first picture on: a worker runs it once now, and jumps into
+ *  the scene continue from the states it sends.  A jump before it is done simulates the rest itself: same pictures, only slower. */
+function simulateAhead() {
+  if (ahead.start === null) return;
+  try {
+    const w = new Worker(new URL('./fx/cellrd-worker.js', import.meta.url), { type: 'module' });
+    w.onmessage = (e) => { if (e.data.done) { w.terminate(); simulated = true; } else ahead.keep(e.data.n, e.data.state); };
+    w.postMessage({ seed: ahead.start, pictures: pictureAt(timeOf(tl, 22, 0)) - pictureAt(timeOf(tl, 18, 0)) });
+  } catch (e) { console.warn('no worker:', e.message); }
 }
 
 async function startAudio() {
@@ -67,10 +80,10 @@ async function startAudio() {
   } catch (e) { console.warn('audio unavailable, running silent:', e); silent = true; }
 }
 
-function end() { playing = false; setT(0); eng.seek(0); present(eng.bufs.SCREEN); lastT = 0; ui(); status('end — press play to watch again'); if (player && !silent) { player.setPos(0); player.pause(); } }
+function end() { playing = false; setT(0); eng.seek(0); present(eng.bufs.SCREEN); ui(); status('end — press play to watch again'); if (player && !silent) { player.setPos(0); player.pause(); } }
 
 async function play() {
-  if (!started) { started = true; $('start').hidden = true; await startAudio(); setT(0); eng.seek(0); lastT = -1; }
+  if (!started) { started = true; $('start').hidden = true; await startAudio(); setT(0); eng.seek(0); }
   else if (!silent) player.unpause();
   setT(curT()); playing = true; ui();
 }
@@ -81,7 +94,7 @@ function seekTo(t) {
   setT(t);
   if (started && !silent) { player.setPos(t); lastPos = null; }
   $('busy').hidden = false;
-  setTimeout(() => { eng.seek(t); lastT = t; present(eng.bufs.SCREEN); $('busy').hidden = true; }, 0);
+  setTimeout(() => { eng.seek(t); present(eng.bufs.SCREEN); $('busy').hidden = true; }, 0);
 }
 function chapterIndex(t) { let k = 0; chapters.forEach((c, i) => { if (t >= c.t - 0.001) k = i; }); return k; }
 function step(dir) {
@@ -98,19 +111,26 @@ let lastHud = 0;
 // reading outputLatency can freeze the page for good in Firefox, so it is not read there; the picture is then early by that (unmeasured) delay
 const FIREFOX = /firefox/i.test(navigator.userAgent);
 const latency = () => (ctxA ? (!FIREFOX && ctxA.outputLatency || 0) + (ctxA.baseLatency || 0) : 0);
+/** Demo time of this refresh.  The computer's clock drives it (Firefox's audio clock moves in steps) and is pulled to the position
+ *  the music player reports, running at most 10% faster or slower: the time never goes back.  Off by more than 0.12 s: taken over. */
+function clock() {
+  const w = now(), t = curT(), dt = Math.min(w - tick, 0.1); tick = w;
+  if (silent || !playing || !lastPos || w - lastPos.at > 0.5) return t;   // no news (just resumed, or no sound)
+  const err = lastPos.pos + w - lastPos.at - latency() - t;
+  audioErr = err; setT(Math.abs(err) > 0.12 ? t + err : t + Math.max(-0.1 * dt, Math.min(0.1 * dt, err * dt * 6)));
+  return tBase;
+}
+let tick = 0, audioErr = 0;
 function frame() {
   requestAnimationFrame(frame);
   if (!eng || !started) return;
-  let t = curT();
-  if (!silent && playing && lastPos) { // keep the visual clock locked to the module clock
-    const age = now() - lastPos.at;
-    const a = lastPos.pos + age - latency();
-    if (age > 0.5) { /* stale (just resumed) */ } else if (Math.abs(a - t) > 0.12) { setT(a); t = a; } else { setT(t + (a - t) * 0.1); t = curT(); }
-  }
+  const t = clock();
   if (t >= eng.endTime) { end(); return; }
-  if (playing) {
-    if (lastT < 0 || t < lastT - 1e-6 || t - lastT > 1.0) eng.seek(t); else eng.update(t);
-    lastT = t; present(eng.bufs.SCREEN);
+  if (playing) { // the picture depends on the demo time only: a fast screen shows some twice, a slow one skips some
+    let p = pictureAt(t); const next = eng.k + 1, x = t * PICTURE_RATE;
+    if (x > next - 0.3 && x < next + 1.3) p = next;   // when refresh and picture change fall together, small timing errors must not show one twice and skip one
+    if (p < eng.k && p > eng.k - 35) p = eng.k;
+    if (p !== eng.k) { eng.picture(Math.min(p, eng.lastPicture)); present(eng.bufs.SCREEN); }
   }
   const k = chapterIndex(t);
   $('time').textContent = fmt(t) + ' / ' + fmt(eng.endTime);
@@ -189,4 +209,4 @@ addEventListener('keydown', (e) => {
 // links with data-chapter="<index>" anywhere on the page jump to a chapter
 document.querySelectorAll('[data-chapter]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); const i = +a.dataset.chapter; if (!started) play().then(() => seekTo(chapters[i].t)); else seekTo(chapters[i].t); stage.scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
 
-boot().then(() => { requestAnimationFrame(frame); window.demo = { eng, seekTo, chapters, get tl() { return tl; } }; }).catch((e) => { console.error(e); status('error: ' + e.message); });
+boot().then(() => { requestAnimationFrame(frame); window.demo = { get simulated() { return simulated; }, eng, seekTo, chapters, time: curT, audioError: () => audioErr, get tl() { return tl; } }; }).catch((e) => { console.error(e); status('error: ' + e.message); });

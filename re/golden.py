@@ -47,7 +47,7 @@ def save(ts,wd,ht,bpp,dp):
     else: im=Image.frombuffer('L',(wd,ht),raw,'raw','L',0,1)
     im.save('%s/f_%07.3f.png'%(OUT[0],ts))
 def at(addr,fn): mu.hook_add(UC_HOOK_CODE,lambda uc,a,sz,_:fn(),begin=addr,end=addr)
-at(0x101364,on_frame_start); at(0x10814d,on_present)
+if __name__=='__main__': at(0x101364,on_frame_start); at(0x10814d,on_present)
 if __name__=='__main__':
     dt[0]=float(sys.argv[3]); OUT[0]=sys.argv[4]; os.makedirs(OUT[0],exist_ok=True)
     if ',' in sys.argv[1] or sys.argv[2].isdigit() and ':' in sys.argv[1]:

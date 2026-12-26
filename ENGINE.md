@@ -49,6 +49,8 @@ FX.register('fade', {
   init(params, ev, ctx) { ... return state; },   // params = text of the 3rd {..} group; ev.groups[0..4] are all groups; ev.inputs / ev.outputs are Buf[] (resolved)
   run(state, ev, ctx)  { ... },                  // once per displayed frame, events run in creation order
   free(state, ev, ctx) {},
+  skip(state, ev, ctx) {},                       // optional: called instead of run for a picture that is not drawn (jumps); must leave the same state as run
+  reset() {},                                    // optional: puts module globals back to the start of the demo
 });
 ```
 `Buf{name,w,h,bpp,data,pal}`; 8 bit = Uint8Array, 16 bit = Uint16Array (**RGB565 ?**), 32 bit = Uint32Array (**0x00RRGGBB ?** byte order to be confirmed from the code — whoever

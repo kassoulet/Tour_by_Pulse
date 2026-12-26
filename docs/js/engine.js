@@ -5,6 +5,12 @@ import { Buf, FX, compileExpr } from './core.js';
 import { timeOf } from './xmtime.js';
 import { blitBuf } from './fx/engfx.js'; // also registers fillbuffer / buffer_and / blit / surfcopy
 
+// The original draws in a free loop: no wait for the retrace, no frame limiter (main loop 0x1017a9, present 0x10814d).  Its video mode
+// is VBE 640x480: 800 x 525 dots at 25.175 MHz.  Picture k of the port is the one the original draws when its loop runs once per
+// refresh, at k / PICTURE_RATE seconds; what a picture looks like depends on k only.
+export const PICTURE_RATE = 25175000 / (800 * 525);       // 59.94 Hz
+export const pictureAt = (t) => Math.floor(t * PICTURE_RATE + 1e-6);
+
 export const Hooks = { loadScene: null, loadAnim: null }; // reserved for 3D / anim modules (loadscene is a no-op in the original script too)
 
 /** Parse script.unr -> [{order,row,cmd,rest,line}] (`;` comments skipped, `@` ends the script). */
@@ -30,6 +36,9 @@ function groups(s) { // "{a b} {c} {}" -> ["a b","c",""]
 }
 const warned = Object.create(null);
 const warnOnce = (k, ...a) => { if (!warned[k]) { warned[k] = 1; console.warn(...a); } };
+
+/** 0x103c98: the player's 16.16 clock -> centiseconds, a float32 at 0x1b28f8 */
+const clock100 = (t) => Math.fround(Math.floor(t * 65536) * 100 / 65536);
 
 /**
  * The runtime shared by Engine and by effect unit tests: buffers, events, per-frame run loop.
@@ -76,7 +85,6 @@ export function makeCtx(assets) {
       };
       if (!impl) warnOnce('fx' + ev.type, 'missing effect', ev.type);
       else if (impl.init) { try { ev.state = impl.init(g[2], ev, this); } catch (err) { ev.failed = true; console.error('effect init', ev.type, name, 'failed:', err.message); } } // tolerant: a failing effect is skipped, the demo goes on
-      if (this.ff) ev.t0 = this.frame; // seek fast-forward: the event has been running since its creation (Frame origin = creation time)
       this.events.push(ev); return ev;
     },
     _named(name) { const n = name.toLowerCase(); return this.events.filter((e) => e.name.toLowerCase() === n); },
@@ -97,14 +105,16 @@ export function makeCtx(assets) {
     play(name) { for (const e of this._named(name)) { e.playStart = this.frame; if (e.impl && e.impl.play) e.impl.play(e.state, e, this); } },
     stop(name) { for (const e of this._named(name)) { e.playStart = null; if (e.impl && e.impl.stop) e.impl.stop(e.state, e, this); } },
 
-    /** One displayed frame at music time t (seconds): the run loop 0x105d08. order/row = module position (for the {start} gates). */
-    step(t, order = this.order, row = this.row) {
-      this.time = t; this.frame = t * 100; this.order = order; this.row = row;
+    /** One displayed frame at music time t (seconds): the run loop 0x105d08. order/row = module position (for the {start} gates).
+     *  quiet: nothing is drawn, only the state that the next pictures depend on is brought forward (the effects' `skip`). */
+    step(t, order = this.order, row = this.row, quiet = false) {
+      this.time = t; this.frame = clock100(t); this.order = order; this.row = row;
       for (const ev of this.events) {
         if (ev.suppressed || !ev.impl || !ev.impl.run || ev.failed) continue;
         if (ev.start[0] > order || (ev.start[0] === order && ev.start[1] > row)) continue;
         if (ev.t0 === null) ev.t0 = this.frame; // `Frame` origin = first run (not creation)
-        ev.local = this.frame - ev.t0;
+        ev.local = Math.fround(this.frame - ev.t0);
+        if (quiet) { if (ev.impl.skip) ev.impl.skip(ev.state, ev, this); continue; }
         try { ev.impl.run(ev.state, ev, this); } catch (err) { ev.failed = true; console.error('effect', ev.type, ev.name, 'failed:', err); }
       }
     },
@@ -132,14 +142,16 @@ export class Engine {
     this.cmdTimes = this.cmds.map((c) => timeOf(timeline, c.order, c.row));
     const endCmd = this.cmds.findIndex((c) => c.cmd === 'theend');
     this.endTime = endCmd >= 0 ? this.cmdTimes[endCmd] : timeline.duration;
+    this.rate = PICTURE_RATE; this.lastPicture = pictureAt(this.endTime - 1e-3);
     this.pos = []; // flattened [time, order, row] (first row wins on ties) for t -> module position
     timeline.times.forEach((rows, o) => rows.forEach((tm, r) => { const l = this.pos[this.pos.length - 1]; if (!l || tm > l[0] + 1e-9) this.pos.push([tm, o, r]); }));
     this.reset();
   }
   reset() {
     if (this.ctx) for (const e of this.ctx.events) if (e.impl && e.impl.free && !e.failed) try { e.impl.free(e.state, e, this.ctx); } catch (err) { /* ignore */ }
+    for (const n in FX.registry) if (FX.registry[n].reset) FX.registry[n].reset();   // state the original keeps in globals
     this.ctx = makeCtx(this.assets); this.ctx.engine = this;
-    this.bufs = this.ctx.bufs; this.next = 0; this.ended = false; this.ff = false;
+    this.bufs = this.ctx.bufs; this.next = 0; this.ended = false; this.k = -1;   // k: last picture done
   }
   get events() { return this.ctx.events; }
   buf(name) { return this.ctx.buf(name); }
@@ -153,9 +165,7 @@ export class Engine {
   /** Execute all script groups due at time t (seconds). */
   _exec(t) {
     while (this.next < this.cmds.length && this.cmdTimes[this.next] <= t + 1e-9 && !this.ended) {
-      const i = this.next++;
-      if (this.ff) this.ctx.frame = this.cmdTimes[i] * 100; // fast-forward: commands see their own time
-      this._run(this.cmds[i]);
+      this._run(this.cmds[this.next++]);
     }
   }
   _run(c) {
@@ -187,18 +197,26 @@ export class Engine {
   }
 
   /** Run one frame at music time t (seconds). Returns the SCREEN buffer. After TheEnd the events no longer run (like the original). */
-  update(t) {
-    const ctx = this.ctx; ctx.time = t; ctx.frame = t * 100;
+  update(t, quiet = false) {
+    const ctx = this.ctx; ctx.time = t; ctx.frame = clock100(t);
     this._exec(t);
-    if (!this.ended) { const [o, r] = this.posAt(t); ctx.step(t, o, r); }
+    if (!this.ended) { const [o, r] = this.posAt(t); ctx.step(t, o, r, quiet); }
     return this.bufs.SCREEN;
   }
-  /** Jump to time t: rebuild state by replaying the script, with a short warm-up for feedback effects (cellrd, echo...). */
-  seek(t, warm = 1.5, fps = 30) {
-    this.reset();
-    const from = Math.max(0, t - warm);
-    this.ff = this.ctx.ff = true; this._exec(from - 1e-6 > 0 ? from - 1e-6 : 0); this.ff = this.ctx.ff = false;
-    for (let tt = from; tt < t; tt += 1 / fps) this.update(tt);
-    return this.update(t);
+  /** Bring SCREEN to picture k, playing every picture since the last one, so that k alone decides what is shown.
+   *  Backwards or far ahead (a jump, or the computer was busy): seekPicture. */
+  picture(k) {
+    if (k === this.k) return this.bufs.SCREEN;
+    if (k < this.k || k - this.k > 60) return this.seekPicture(k);
+    return this._goto(k);
   }
+  /** Jump: replay the script from the start up to picture k (tools/seektest.mjs compares with playing). */
+  seekPicture(k) { this.reset(); return this._goto(k); }
+  /** Everything that moves is brought forward to picture k without drawing, then the last 2 pictures are drawn: a scene shows the
+   *  mesh that displace247 / bomb / marchingcubes made for the picture before. */
+  _goto(k) {
+    while (this.k < k) { this.k++; this.update(this.k / PICTURE_RATE, this.k < k - 1); }
+    return this.bufs.SCREEN;
+  }
+  seek(t) { return this.seekPicture(Math.max(0, Math.min(pictureAt(t), this.lastPicture))); }
 }

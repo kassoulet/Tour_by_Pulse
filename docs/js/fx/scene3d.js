@@ -130,11 +130,16 @@ FX.register('scene', {
   run(st, ev, ctx) {
     if (st.start == null) return;               // not `play`ed: the original's render callback pointer is still 0
     const S = st.scene, buf = ev.outputs[0] || ev.inputs[0]; if (!buf) return;
-    let x = (ctx.frame - st.start) * st.speed * 0.01;
-    if (x > S.duration - 0.5) { st.start = ctx.frame; x = 0; }
+    const x = this.skip(st, ev, ctx);
     S.evaluate(x + st.offset, buf.w, buf.h);
     if (ctx.render === false) return;
     renderScene(S, buf, ctx);
+  },
+  skip(st, ev, ctx) {                           // scene time; the loop restarts at the first picture past the end
+    if (st.start == null) return 0;
+    const x = (ctx.frame - st.start) * st.speed * 0.01;
+    if (x > st.scene.duration - 0.5) { st.start = ctx.frame; return 0; }
+    return x;
   },
   free() {},
 });

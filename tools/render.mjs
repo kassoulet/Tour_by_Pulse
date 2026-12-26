@@ -1,4 +1,4 @@
-// node tools/render.mjs <seconds> [out.ppm] [--warm=1.5]   - render the demo at time t headlessly (needs build/raw: python3 tools/mkraw.py)
+// node tools/render.mjs <seconds> [out.ppm]   - render the demo at time t headlessly (needs build/raw: python3 tools/mkraw.py)
 // If docs/assets/tour3.xm is missing a synthetic timeline is used (--bpm=125 --speed=6, 64 rows/pattern, 40 orders) so the script timing is still approximate.
 import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -39,8 +39,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const assets = await nodeAssets(), tl = loadTimeline();
   const eng = new Engine(assets, assets.text('script.unr'), tl);
   const t = parseFloat(process.argv[2] ?? '0'); const out = process.argv[3] && !process.argv[3].startsWith('--') ? process.argv[3] : 'frame.ppm';
-  const warm = parseFloat((process.argv.find((a) => a.startsWith('--warm=')) || '--warm=1.5').slice(7));
-  const t0 = Date.now(); const scr = eng.seek(t, warm);
+  const t0 = Date.now(); const scr = eng.seek(t);
   console.log('rendered t=' + t + 's in ' + (Date.now() - t0) + 'ms; duration', tl.duration.toFixed(1), 'end', eng.endTime.toFixed(1));
   writePPM(scr, out);
 }

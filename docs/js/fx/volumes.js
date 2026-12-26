@@ -253,26 +253,12 @@ export class MarchingCubes {
 //   S.setObjectMesh(name, {pos:Float32Array(3n), idx:Uint32Array(3m), nrm:Float32Array(3n)|null, faceNormals, smooth:bool})
 // If setObjectMesh is missing the mesh is kept in S.lastMesh and in this effect's state.lastMesh.
 const sceneEvent = (ctx, name) => ctx.engine && ctx.engine.events && ctx.engine.events.find((e) => e.name && e.name.toLowerCase() === name.toLowerCase());
-let EXP = null; try { EXP = await import('./3d/formats.js'); } catch (e) { EXP = null; }
-// ponytail: fallback when scene3d does not provide getObjectBBox: object-space bbox = vertices through the inverse node matrix (needs ./3d/formats.js parseEXP)
-function fallbackBBox(ctx, se, objName) {
-  if (!EXP) return null;
-  const file = words(se.groups[2])[0].toLowerCase(), cache = ctx.__exp || (ctx.__exp = {});
-  const sc = cache[file] || (cache[file] = EXP.parseEXP(ctx.assets.bin(file)));
-  const o = sc.objects.find((q) => q.name.toLowerCase() === objName.toLowerCase()); if (!o) return null;
-  const m = o.tm, bb = [1e30, 1e30, 1e30, -1e30, -1e30, -1e30], P = o.positions;
-  for (let i = 0; i < P.length; i += 3) {
-    const d0 = P[i] - m[9], d1 = P[i + 1] - m[10], d2 = P[i + 2] - m[11];
-    for (let r = 0; r < 3; r++) { const l = f32(m[3 * r] * d0 + m[3 * r + 1] * d1 + m[3 * r + 2] * d2); bb[r] = Math.min(bb[r], l); bb[3 + r] = Math.max(bb[3 + r], l); }
-  }
-  return bb;
-}
 FX.register('marchingcubes', {                 // marchingcubes SCENE OBJECT VOLUME smoothflag
   init(params, ev, ctx) {
     const p = words(params), se = sceneEvent(ctx, p[0]);
     if (!se) throw new Error('MarchingCubes: Scene (' + p[0] + ') not found');
     const S = se.state || {};
-    const bb = (S.getObjectBBox && S.getObjectBBox(p[1])) || fallbackBBox(ctx, se, p[1]);
+    const bb = (S.getObjectBBox && S.getObjectBBox(p[1]));
     if (!bb) throw new Error('MarchingCubes: Object (' + p[1] + ') not found');
     return { scene: S, obj: p[1], vol: findVolume(ctx, p[2], 'MarchingCubes'), mc: new MarchingCubes(bb), smooth: +p[3] !== 0, lastMesh: null };
   },

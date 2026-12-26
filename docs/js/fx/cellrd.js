@@ -91,11 +91,11 @@ function setup(F, k, D) {
   G.seed = 0x3039;                                    // srand(12345)
   G.noise = new Uint8Array(0x8000);
   for (let i = 0; i < 0x8000; i++) G.noise[i] = (rand() >> 6) % 256;
-  const t = buildTables(F, k, D); G.t1 = t.t1; G.t2 = t.t2; G.pal = buildPal();
+  const key = F + ' ' + k + ' ' + D; if (key !== G.key) { const t = buildTables(F, k, D); G.t1 = t.t1; G.t2 = t.t2; G.pal = buildPal(); G.key = key; }   // (kept: a jump runs the script again)
   G.A = new Uint8Array(W * H); G.B = new Uint8Array(W * H); G.A2 = new Uint8Array(W * H); G.B2 = new Uint8Array(W * H);
   G.h5 = new Uint16Array(W * H); G.h3 = new Uint16Array(W * H); G.s5 = new Uint16Array(W * H); G.s3 = new Uint16Array(W * H);
   G.blobs = BLOB_PRESETS.map((p) => ({ t: f32(p[0]), dt: f32(p[1]), ax: f32(p[2]), bx: f32(p[3]), ay: f32(p[4]), by: f32(p[5]), v: Math.trunc(f32(p[6]) * 31) }));
-  G.ready = true;
+  G.ready = true; G.done = 0;
 }
 
 // 0x150550: 8 moving 3x3 blobs, then three fixed seed cells
@@ -122,13 +122,10 @@ function wrap(a) {
 // separable box sum over the interior (rows 2..141, cols 2..261); borders must be valid
 function box(src, h, out, r) {
   for (let y = 0; y < H; y++) {
-    const o = y * W;
-    for (let x = 2; x < 262; x++) { let s = 0; for (let d = -r; d <= r; d++) s += src[o + x + d]; h[o + x] = s; }
+    const o = y * W + 2; let s = 0; for (let d = -r; d < r; d++) s += src[o + d];
+    for (let i = o; i < o + NX; i++) { s += src[i + r]; h[i] = s; s -= src[i - r]; }
   }
-  for (let y = 2; y < 142; y++) {
-    const o = y * W;
-    for (let x = 2; x < 262; x++) { let s = 0; for (let d = -r; d <= r; d++) s += h[o + d * W + x]; out[o + x] = s; }
-  }
+  for (let i = 2 * W, e = 142 * W; i < e; i += W) for (let p = i + 2, q = p + NX; p < q; p++) out[p] = r === 1 ? h[p - W] + h[p] + h[p + W] : h[p - 2 * W] + h[p - W] + h[p] + h[p + W] + h[p + 2 * W];
 }
 // 0x14f8e4 + kernel 0x2073e
 function step() {
@@ -162,20 +159,46 @@ function draw(out) {
   }
 }
 
+// ---- one picture = 2 steps; the state after every KEEP-th picture is kept, so that a jump need not simulate from the start ----
+const KEEP = 24, kept = new Map(); let keptSeed = -1;
+const save = () => ({ A: G.A.slice(), B: G.B.slice(), t: G.blobs.map((o) => o.t), seed: G.seed });
+function load(n) { const s = kept.get(n); G.A.set(s.A); G.B.set(s.B); G.blobs.forEach((o, i) => { o.t = s.t[i]; }); G.seed = s.seed; G.done = n; }
+function picture() {
+  for (let i = 0; i < 2; i++) { drawBlobs(); step(); }
+  G.done++; if (G.done % KEEP === 0 && !kept.has(G.done)) kept.set(G.done, save());
+}
+/** Bring the field from G.done to n pictures after the start of `run`. */
+function advance(n) {
+  let from = -1; for (const m of kept.keys()) if (m <= n && m > from) from = m;
+  if (from > G.done) load(from);
+  while (G.done < n) picture();
+}
+/** Used by cellrd-worker.js, which fills `kept` ahead of time: the rand() state at the start of `run`, compute() in the worker, keep() in the player. */
+export const ahead = {
+  start: null,
+  keep(n, state) { if (!kept.has(n)) kept.set(n, state); },
+  compute(seed, pictures, put) { setup(0.012, 0.045, 3.2); G.seed = seed; while (G.done < pictures) { picture(); if (kept.has(G.done)) put(G.done, kept.get(G.done)); } },
+};
+
 FX.register('cellrd', {
   init(params, ev, ctx) {
     const m = /^\s*(preinit\s+)?grayscott\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)/.exec(params);
     if (m) { setup(parseFloat(m[2]), parseFloat(m[3]), parseFloat(m[4])); if (ctx) ctx.randSeed = G.seed; return { pre: !!m[1] }; }   // ctx.randSeed: the C rand() state is shared by all effects (echo5's init draws from it too)
-    if (/^\s*run\b/.test(params)) { if (ctx && ctx.dbgSeed) ctx.dbgSeed('cellrd run init'); if (!G.ready) setup(0.012, 0.045, 3.2); return { pre: false }; }
+    if (/^\s*run\b/.test(params)) { if (ctx && ctx.dbgSeed) ctx.dbgSeed('cellrd run init'); if (!G.ready) setup(0.012, 0.045, 3.2); return { pre: false, n: 0 }; }
     console.error('cellrd: illegal args'); return { pre: true };
   },
   run(st, ev, ctx) {
     if (st.pre || !G.ready) return;
-    if (ctx && ctx.randSeed !== undefined) G.seed = ctx.randSeed;
     const out = ev.outputs[0]; if (!out) return;
-    for (let i = 0; i < 2; i++) { drawBlobs(); step(); }
-    if (ctx) ctx.randSeed = G.seed;
-    draw(out);
+    this.skip(st, ev, ctx); advance(st.n); draw(out);
+  },
+  skip(st, ev, ctx) {                                   // the field is only simulated when it is drawn
+    if (st.pre || !G.ready) return;
+    if (st.n++ === 0) {                                 // the start takes the shared rand() state; nothing else draws from it while `run` lives, nor after
+      if (ctx && ctx.randSeed !== undefined) G.seed = ctx.randSeed;
+      if (keptSeed !== G.seed) { kept.clear(); keptSeed = G.seed; }
+      ahead.start = G.seed;
+    }
   },
   free() {},
 });
