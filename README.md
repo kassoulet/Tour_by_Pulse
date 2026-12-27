@@ -29,7 +29,7 @@ screen the reaction-diffusion ran 2.4 times too fast; on a 60 Hz screen nothing 
 a scene restarts at its first picture past the end; a deformed mesh is shown one picture late. Everything else is a function of time. No speed is held by choice.
 
 **Jumps show the same picture as playing**: `node tools/seektest.mjs` plays all 9132 pictures, then jumps to 378 of them: 0 differing; and an irregular screen (1 to 6 pictures per refresh):
-3737 shown, 0 differing; and with every second picture skipped, both ways round: 9132 shown, 0 differing. Skipped pictures are not drawn, only their state is brought forward. Mean 22 ms, slowest 63 ms in node. `cellrd` has to be simulated from its start: a worker (`js/fx/cellrd-worker.js`) does it once after loading and hands the player a state every 24 pictures; it took 2.9 s in Firefox.
+3737 shown, 0 differing; and with every second picture skipped, both ways round: 9132 shown, 0 differing. Skipped pictures are not drawn, only their state is brought forward. Mean 24 ms, slowest 67 ms in node. `cellrd` has to be simulated from its start: a worker (`js/fx/cellrd-worker.js`) does it once after loading and hands the player a state every 24 pictures; it took 2.9 s in Firefox.
 A jump into that scene before it is done simulates the rest itself (at most 2.7 s in node).
 
 **Against the original**, run in the emulator on the same picture grid (`re/golden_rate.py`, then `tools/cmp-rate.mjs`). Order 18 to 25 was run picture by picture, and one picture in nine compared:
