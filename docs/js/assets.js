@@ -3,6 +3,7 @@
 //   bin(name) -> Uint8Array   text(name) -> string
 // names are case-insensitive; `.tga` maps to the converted `.png`. The file list comes from assets/manifest.json (node tools/mkmanifest.mjs).
 import { decodeIndexedPng } from './png.js';
+import { decodeJpeg } from './jpeg.js';
 
 async function decode(blob) {
   const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
@@ -21,7 +22,7 @@ export function makeAssets({ imgs, idxs, bins, texts }) {
     text: (n) => { n = n.toLowerCase(); return texts[n] ?? new TextDecoder('latin1').decode(bins[n]); },
     bin: (n) => bins[n.toLowerCase()],
     has: (n) => norm(n) in imgs || n.toLowerCase() in bins || n.toLowerCase() in texts,
-    image(n) { const k = norm(n); if (!imgs[k]) throw new Error('no image ' + n); return imgs[k]; },
+    image(n) { const k = norm(n); if (!imgs[k] && bins[k] && k.endsWith('.jpg')) imgs[k] = decodeJpeg(bins[k]); if (!imgs[k]) throw new Error('no image ' + n); return imgs[k]; },
     indexed(n) { const k = norm(n); if (!idxs[k]) throw new Error('no paletted image ' + n); return idxs[k]; },
   };
 }
@@ -33,13 +34,16 @@ export async function loadAssets(base, onProgress) {
   const get = (n) => fetch(base + n).then((r) => { if (!r.ok) throw new Error(n + ' ' + r.status); return r; });
   await Promise.all(files.map(async (n) => {
     if (/\.xm$/.test(n)) { tick(); return; } // streamed by the audio player
-    if (/\.(png|jpg)$/.test(n)) {
+    if (n.endsWith('.png')) {
       const r = await get(n); const buf = await r.arrayBuffer();
       imgs[n] = await decode(new Blob([buf]));
-      if (n.endsWith('.png')) { const ix = await decodeIndexedPng(new Uint8Array(buf)); if (ix) idxs[n] = ix; }
+      const ix = await decodeIndexedPng(new Uint8Array(buf)); if (ix) idxs[n] = ix;
     } else if (n === 'script.unr') texts[n] = await (await get(n)).text();
     else bins[n] = new Uint8Array(await (await get(n)).arrayBuffer());
     tick();
   }));
-  return makeAssets({ imgs, idxs, bins, texts });
+  const assets = makeAssets({ imgs, idxs, bins, texts });
+  const used = assets.text('script.unr').toLowerCase().match(/^[^;\n]*\b[\w-]+\.jpg/gm).map((l) => l.split(/\s/).pop());
+  for (const n of new Set([...used, 'env1.jpg'])) assets.image(n);                              // 10 to 40 ms each: not while playing
+  return assets;
 }

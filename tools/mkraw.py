@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pre-decode docs/assets images (png/jpg) to raw uint32 0x00RRGGBB little endian in build/raw/<name>.rgb32 (+ meta.json) for tools/render.mjs (node has no image decoder).
+"""Pre-decode docs/assets PNG images to raw uint32 0x00RRGGBB little endian in build/raw/<name>.rgb32 (+ meta.json) for tools/render.mjs (node has no image decoder).
 usage: python3 tools/mkraw.py   (needs Pillow)"""
 import os, json
 from PIL import Image
@@ -7,7 +7,7 @@ root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 src = os.path.join(root, 'docs/assets'); dst = os.path.join(root, 'build/raw'); os.makedirs(dst, exist_ok=True)
 meta = {}
 for f in sorted(os.listdir(src)):
-    if f.lower().endswith(('.png', '.jpg')):
+    if f.lower().endswith('.png'):
         im = Image.open(os.path.join(src, f)).convert('RGB'); w, h = im.size
         px = im.tobytes(); out = bytearray(w * h * 4)
         out[0::4] = px[2::3]; out[1::4] = px[1::3]; out[2::4] = px[0::3]  # little endian 0x00RRGGBB -> bytes B,G,R,0

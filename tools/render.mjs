@@ -17,7 +17,7 @@ export async function nodeAssets() {
     const b = fs.readFileSync(A + f);
     if (meta[f]) {
       const r = fs.readFileSync(R + f + '.rgb32'); imgs[f] = { w: meta[f][0], h: meta[f][1], rgb: new Uint32Array(r.buffer, r.byteOffset, r.length >> 2).slice() };
-      if (f.endsWith('.png')) { const ix = await decodeIndexedPng(new Uint8Array(b)); if (ix) idxs[f] = ix; }
+      { const ix = await decodeIndexedPng(new Uint8Array(b)); if (ix) idxs[f] = ix; }
     } else if (f === 'script.unr') texts[f] = b.toString('latin1');
     else bins[f] = new Uint8Array(b);
   }

@@ -14,7 +14,7 @@ It is the predecessor of the engine of *73 million seconds* (see the sister proj
   `scene3d` (software 3D: .exp/.lwe scenes, unrdisp, bomb, displace247), `volumes` (metaballs, plasma, marching cubes). 3D, 2D, volume and feedback effects were
   verified against the original executable running in a CPU emulator (most of them bit-exact, see `re/*.md`).
 - **Whole-demo check**: the original engine is run headlessly under Unicorn (`re/golden.py`) and its frames are compared with the port's (`tools/replay.mjs`, `tools/cmp-all.py`):
-  at 30 pictures/s, mean error **1.2 / 255 per channel**, 93.6 % of pixels within 8 levels over the 152 s of the demo (the JPEG decoder of the original differs from the browser's: that alone is a ~1 level floor).
+  at 30 pictures/s, mean error **1.2 / 255 per channel**, 93.6 % of pixels within 8 levels over the 152 s of the demo.
 - **Reverse-engineering**: `re/unpack_pmodew.py` runs the PMODE/W loader (real mode → protected mode) in Unicorn to unpack `TOUR.EXE`; `re/boot.py` boots the unpacked original to its main loop;
   `re/harness.py` calls any original function with custom buffers; `tools/extract.py` decodes `TOUR.98` (dlz LZ, byte RLE, adaptive-Huffman LZ, BWT+MTF+Huffman).
 
@@ -59,7 +59,7 @@ node tools/cmp-rate.mjs ~/tmp/claude/tour/r8.0 ~/tmp/claude/tour/r16.30 ~/tmp/cl
 
 `golden_rate.py` needs unicorn (`pip install unicorn`) and `re/state.bin`; capstone only for the disassembly tools. A window depends on the windows recorded before it: between windows the emulated clock takes 0.5 s steps whose place depends on them, and state kept from picture to picture carries that over.
 
-So the port is close but **not** pixel exact (JPEG decoding alone costs about 1 level). Known differences: at 9.0 the original's first picture does not show the 3D object yet, the port's does (11.7); the exploding tentacle (12.34).
+So the port is close but **not** pixel exact (the table was measured before the JPEG decoder was replaced on 2026-12-27; the decoded pictures are now identical, `tools/test-jpeg.mjs`). Known differences: at 9.0 the original's first picture does not show the 3D object yet, the port's does (11.7); the exploding tentacle (12.34).
 The first pictures of 22.0 and 25.0 are the emulator's fault: it took 0.5 s steps before those windows, which changes the state of the scene before. No window has a higher mean error than with the old engine (before / after compared for 0.0 to 22.0);
 16.30 went from 22 to 58 exact pictures of 60. The older check at 30 pictures/s (`tools/replay.mjs`, `tools/cmp-all.py`) gives 1.22 / 255 and 93.6 % before and after.
 
