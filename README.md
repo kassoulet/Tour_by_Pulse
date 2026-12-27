@@ -1,5 +1,16 @@
 # Tour — JavaScript port
 
+<!-- screenshots -->
+<p align="center">
+<a href="https://kassoulet.github.io/Tour_by_Pulse/"><img src="figures/screenshots/1.webp" width="24%" alt="Screenshot 1"></a>
+<a href="https://kassoulet.github.io/Tour_by_Pulse/"><img src="figures/screenshots/2.webp" width="24%" alt="Screenshot 2"></a>
+<a href="https://kassoulet.github.io/Tour_by_Pulse/"><img src="figures/screenshots/3.webp" width="24%" alt="Screenshot 3"></a>
+<a href="https://kassoulet.github.io/Tour_by_Pulse/"><img src="figures/screenshots/4.webp" width="24%" alt="Screenshot 4"></a>
+</p>
+
+Pictures of the web port. [Play it in the browser](https://kassoulet.github.io/Tour_by_Pulse/).
+<!-- /screenshots -->
+
 A study port of **"Tour"** (Pulse / Pygmy Projects / Virtual Dreams, Assembly '98, 3rd place with 752 points), a DOS demo,
 re-implemented in plain JavaScript for the browser and Node 22, with the reverse-engineering notes, tools and write-up.
 It is the predecessor of the engine of *73 million seconds* (see the sister project `73-Million-Seconds-by-Pulse`).
