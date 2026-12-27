@@ -20,7 +20,7 @@ function centroidDist(o) {
   for (let i = 0; i < n; i++) { cx = f32(cx + P[i * 3]); cy = f32(cy + P[i * 3 + 1]); cz = f32(cz + P[i * 3 + 2]); }
   cx = f32(cx / n); cy = f32(cy / n); cz = f32(cz / n);
   const rel = new Float32Array(n * 3), dist = new Float32Array(n);
-  for (let i = 0; i < n; i++) { const x = f32(P[i * 3] - cx), y = f32(P[i * 3 + 1] - cy), z = f32(P[i * 3 + 2] - cz); rel[i * 3] = x; rel[i * 3 + 1] = y; rel[i * 3 + 2] = z; dist[i] = Math.sqrt(x * x + y * y + z * z); }
+  for (let i = 0; i < n; i++) { const x = f32(P[i * 3] - cx), y = f32(P[i * 3 + 1] - cy), z = f32(P[i * 3 + 2] - cz); rel[i * 3] = x; rel[i * 3 + 1] = y; rel[i * 3 + 2] = z; dist[i] = Math.sqrt(x * x + (P[i * 3 + 1] - cy) * y + (P[i * 3 + 2] - cz) * z); }
   return { c: [cx, cy, cz], rel, dist };
 }
 

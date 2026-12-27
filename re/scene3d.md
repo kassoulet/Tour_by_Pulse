@@ -73,7 +73,7 @@ attribute gradients from the three vertices (plane equation), left edge correcte
   with `mul[a][d] = floor(d*(63-a)/63)` (table at 0x2a033a8), packed add without saturation.
 
 ## Not reproduced exactly
-* what the x87 keeps beyond double precision between two stores is not copied: 0 to 15 pixels differ in the 26 scene pictures checked, mostly at edges (numbers: `re/NOTES.md`).
+* what the x87 keeps beyond double precision between two stores is not copied: 0 to 16 pixels differ in the 26 scene pictures checked, mostly at edges (numbers: `re/NOTES.md`).
 * 16 bit target (RGB565) renderers and the flat-lit / flare / particle paths are not ported (unused by script.unr).
 
 ## API for other effects (`ctx.engine.events.find(name).state`)

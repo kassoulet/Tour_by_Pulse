@@ -35,7 +35,7 @@ A jump into that scene before it is done simulates the rest itself (at most 2.7 
 **Against the original**, run in the emulator on the same picture grid (`re/golden_rate.py`, then `tools/cmp-rate.mjs`). Order 18 to 25 was run picture by picture, and one picture in nine compared:
 
 ```sh
-cd re && python3 golden_rate.py ~/tmp/claude/tour 59.94047619 r8.0:60 r16.30:60 r18.0:1455:9     # order.row (or seconds):pictures[:one in n]
+cd re && python3 golden_rate.py ~/tmp/claude/tour 59.94047619 r8.0:366 r16.30:558 r18.0:1455:9     # order.row (or seconds):pictures[:one in n]
 FROM=22 python3 golden_rate.py ~/tmp/claude/tour 59.94047619 r22.0:1091:9 r25.0:20 150.0:130      # leaves out most of 18:0 to 22:0
 node tools/cmp-rate.mjs ~/tmp/claude/tour/r8.0 ~/tmp/claude/tour/r16.30 ~/tmp/claude/tour/r18.0
 ```
@@ -44,35 +44,34 @@ node tools/cmp-rate.mjs ~/tmp/claude/tour/r8.0 ~/tmp/claude/tour/r16.30 ~/tmp/cl
 |---|---|---|---|---|---|---|---|
 | 0.0 | 0 | 30 | 30 | 0 | 0 | 0.0000 | 1.025 |
 | 5.0 | 1661 | 20 | 20 | 0 | 0 | 0.0000 | 1.302 |
-| 8.0 | 2753 | 60 | 60 | 0 | 0 | 0.0000 | 0.548 |
-| 8.40 | 2980 | 30 | 1 | 315 | 36 | 0.0007 | 0.509 |
-| 9.0 | 3117 | 60 | 2 | 128 | 56 | 0.0001 | 0.994 |
-| 10.30 | 3651 | 30 | 0 | 12 | 40 | 0.0001 | 2.340 |
-| 11.0 | 3845 | 50 | 1 | 21 | 255 | 0.0001 | 1.264 |
+| 8.0 | 2753 | 366 | 365 | 8 | 4 | 0.0000 | 0.548 (8.0), 0.509 (8.40) |
+| 9.0 | 3117 | 60 | 31 | 128 | 56 | 0.0000 | 0.994 |
+| 10.30 | 3651 | 30 | 0 | 5 | 31 | 0.0000 | 2.340 |
+| 11.0 | 3845 | 50 | 3 | 20 | 255 | 0.0001 | 1.264 |
 | 12.34 | 4402 | 60 | 0 | 28 | 244 | 0.0003 | 4.357 |
 | 13.0 | 4573 | 60 | 59 | 1 | 18 | 0.0000 | 1.263 |
 | 15.0 | 5301 | 30 | 23 | 7 | 24 | 0.0000 | 1.659 |
-| 16.30 | 5835 | 60 | 59 | 1 | 16 | 0.0000 | 0.077 |
-| 17.30 | 6199 | 30 | 2 | 44 | 44 | 0.0002 | 0.000 |
-| 18.0 | 6392 | 162 | 5 | 31 | 114 | 0.0001 | 1.261 |
-| 22.0 (*) | 7848 | 122 | 23 | 117056 | 255 | 0.1715 | 1.770 |
-| 25.0 | 8940 | 20 | 18 | 3 | 17 | 0.0000 | 4.500 |
+| 16.30 | 5835 | 558 | 556 | 4 | 16 | 0.0000 | 0.077 (16.30), 0.000 (17.30) |
+| 18.0 | 6392 | 162 | 104 | 28 | 87 | 0.0000 | 1.261 |
+| 22.0 (*) | 7848 | 122 | 75 | 117056 | 255 | 0.1714 | 1.770 |
+| 25.0 | 8940 | 20 | 19 | 1 | 1 | 0.0000 | 4.500 |
 | 150 s | 8990 | 130 | 130 | 0 | 0 | 0.0000 | - |
 
-(*) Its first picture (7848) still belongs to the scene before, which this run left out, so it is wrong in the reference; without it at most 19 pixels differ, by 101 at most.
+(*) Its first picture (7848) still belongs to the scene before, which this run left out, so it is wrong in the reference; without it at most 13 pixels differ, by 49 at most.
 
-**Check on pictures not used while correcting**: 8 pictures every 4 s from 2 s to 102 s, where no window above lies (22 places, 176 pictures): 122 exact, at most 28 pixels differ, by 122 at most.
+**Check on pictures not used while correcting**: 8 pictures every 4 s from 2 s to 102 s, away from the windows used while correcting (22 places, 176 pictures): 128 exact, at most 28 pixels differ, by 122 at most. (The 28 are at 102 s, in `reebok`, where this recording had left out pictures before the window; see below.)
 
 `golden_rate.py` needs unicorn (`pip install unicorn`) and `re/state.bin`; capstone only for the disassembly tools.
 
-So the port is close to pixel exact, but **not** exact: in the scenes with 3D objects, `echo5` (order 8) and `reebok` (16.30 on) single pixels differ. The likely reason is the last bits of the x87 registers, which JavaScript does not have; this was not proven pixel by pixel.
-All compared pictures up to number 2812 (47 s) and from 150 s on are exact. What was corrected on 2026-12-27 (JPEG decoding, triangle fillers, colour tables, camera and key frames, first picture of 9.0) is listed with its addresses in `re/NOTES.md`.
+So the port is close to pixel exact, but **not** exact: in the scenes with 3D objects single pixels differ. The likely reason is the last bits of the x87 registers, which JavaScript does not have, and the explosion (12.34) and the light, whose steps were not followed to the last bit; this was not proven pixel by pixel.
+`echo5` (order 8) and `reebok` (16.30 on) add up small steps from picture to picture, so they can only be compared with a recording that leaves nothing out: 365 of 366 and 556 of 558 pictures are then exact. Recordings that jump to a window show up to 315 other pixels there; the first two pictures of the 9.0 window (3117, 3118) are such a case and are exact in the long recording.
+What was corrected on 2026-12-27 (JPEG decoding, triangle fillers, colour tables, camera and key frames, first picture of 9.0) is listed with its addresses in `re/NOTES.md`.
 
 **Read from memory, not derived**: the rotation of the tentacle's last key, (0, 3.3125, 0, 0). The original never sets it and uses what the memory held; on another machine it may have been another. The random state at the explosion (12.35) also comes from an emulated run, at 30 pictures/s.
 **The reference had one fault of its own**: the snapshot `re/state.bin` was made with the emulator's FPU at 24 bit precision, which changed one of the 1024 colours of `cellrd`. `golden.py` now computes that table again.
 
 **In Firefox** (headless, muted, on this machine with a load of 1 to 2; `node tools/fftest.mjs 60 $(seq -s, 1 5 147)`, the same with `144`), tested every 5 s, 30 places: 60.0 to 60.3 new pictures/s at 60 Hz,
-59.8 to 60.3 on a simulated 144 Hz screen. The 60 Hz run was repeated on 2026-12-27 after the corrections (the 144 Hz one was not): 60.0 to 60.3 new pictures/s, 1 to 7.3 ms per picture, worst single picture 17 ms, slowest jump 59 ms, page errors 0. The music's position and the player's clock stay within 12 ms of each other as the player reports it (the audio output delay is not included, see below); a picture may be drawn up to 0.3 picture (5 ms) early to keep the motion even.
+59.8 to 60.3 on a simulated 144 Hz screen. The 60 Hz run was repeated on 2026-12-27 after the corrections (the 144 Hz one was not): 60.0 to 60.4 new pictures/s, 1 to 7.4 ms per picture, worst single picture 19 ms, slowest jump 59 ms, page errors 0 (30 places, then 17 again after the last corrections). The music's position and the player's clock stay within 12 ms of each other as the player reports it (the audio output delay is not included, see below); a picture may be drawn up to 0.3 picture (5 ms) early to keep the motion even.
 Not checked: Chrome, full screen, the sound (never listened to).
 
 ## Layout

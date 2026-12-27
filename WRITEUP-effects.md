@@ -18,7 +18,7 @@ Everything quoted as "verified" is taken from `re/*.md` and `docs/notes/*.html`,
 | volume effects, metaballs, marching cubes | float-for-float identical (4096/4096), 5 volumes of marching cubes bit-identical |
 | JPEG pictures | the 10 decoded pictures checked are identical to the original's in memory (`tools/test-jpeg.mjs`) |
 | 3D pipeline (transform, shading, sort, clip) | positions agree to ~1e-5, screen positions to ~2e-4 (`tools/cmp-scene.mjs`); the x87's extra bits between two stores are not copied |
-| 3D fillers | same set-up, edge walk and fixed-point steps as the original; 0 to 15 of 307,200 pixels differ in the 26 scene pictures checked (`tools/cmp-events.mjs`) |
+| 3D fillers | same set-up, edge walk and fixed-point steps as the original; 0 to 16 of 307,200 pixels differ in the 26 scene pictures checked (`tools/cmp-events.mjs`) |
 | material colour tables | computed as at 0x11d9fc-0x11f11e; 0 entries differ for tentacle, hires and camel8 |
 | whole demo vs. the original run headless | windows spread over the demo: many pictures identical, in the scenes with 3D objects single pixels differ (table in the README) |
 

@@ -26,10 +26,11 @@ Compared stage by stage (`tools/cmp-scene.mjs`) at pictures 3120 to 7900. Causes
 | first picture of a LightWave scene shows no object: a new object's stored time is 0, so at time 0 its matrix is not computed and the view test drops it | 0x12059b, 0x158bb4 | picture 3119: 11.1 / 255 |
 
 Then the float32 steps of the original were copied where they mattered: scene time (`* 0.01f`), key interpolation (0x12197b-0x121ace: the fraction unrounded in the square and cube, both stored, weights of y and z stored),
-spacing factors of the tangents, camera axes (0x121ae5-0x121d84), matrix product (0x12788c, every partial sum stored). Camera and object matrix are then bit-equal to the original's in 8 of 10 (camera) `.exp` pictures checked; the LightWave camera is still up to 5e-7 off.
+spacing factors of the tangents, camera axes (0x121ae5-0x121d84), matrix product (0x12788c, every partial sum stored). The LightWave camera needs its angles, sines and products stored too (0x1279cc): bit-equal at picture 3140.
+Last causes, found by counting bit-equal corners (`.exp` objects 602, 1396 and 438 corners): vertices go from file to object space through a float32 inverse matrix whose translation is made from the undivided inverse (the order of these steps was found by trying which one gives the values in memory for hires.exp, not read in the code);
+normals are stored as float32 before they are added up. Position, normal and screen corner of hires (6394, 7100, 7870) and box (5310, 5836) are now all bit-equal. Not equal yet: scena2's moved mesh (3140, 3660), camera space of the tentacle and of the bomb scene (4300, 4430, 7900), light of hires.
 
-Measured after (`tools/cmp-events.mjs`, the scene event alone, 26 pictures from 3140 to 8900): 0 to 15 pixels of 307,200 differ. Before, the scene event alone was off by a mean of 0.3 to 6.5 levels at pictures 3140 to 5310 except 4573 and 4600.
-Not proven: the likely reason for the rest is that the x87 keeps 64 bit mantissas between two stores and the port 53; the light and the quick normals were not followed to the last bit.
+Measured after (`tools/cmp-events.mjs`, the scene event alone, 26 pictures from 3140 to 8900): 0 to 16 pixels of 307,200 differ, 0 in 12 of them. Before, the scene event alone was off by a mean of 0.3 to 6.5 levels at pictures 3140 to 5310 except 4573 and 4600.
 Table check: 0 of 65,536 entries differ in the tentacle, camel8 and hires tables (dumped at pictures 3870, 7870, 6700).
 
 ### The reference was wrong in one colour
@@ -40,6 +41,6 @@ Other values computed before the snapshot were not checked for the same fault.
 `golden_rate.py` now also draws the picture before each script group and leaves out nothing from 18:0 to 25:0 (looping scenes and `cellrd` depend on it).
 
 ### Whole pictures (`tools/cmp-rate.mjs`, table in the README)
-Windows of the README: 0 to 44 pixels differ except in `echo5` (order 8: up to 315, by 36 at most; its angles add up differences of Frame, and the reference leaps between windows: not followed further).
-Pictures not used while correcting (8 every 4 s, 2 to 102 s): 122 of 176 exact, at most 28 pixels differ.
+In the scenes with 3D objects at most 28 pixels differ. `echo5` and `reebok`: recorded without leaving pictures out (`r8.0:366 r16.30:558`) 365 of 366 and 556 of 558 pictures are exact, so the up to 315 (8.40) and 44 (17.30) pixels seen before came from the leaps of the recording, not from the port.
+Pictures not used while correcting (8 every 4 s, 2 to 102 s): 128 of 176 exact, at most 28 pixels differ.
 Changed pictures against 8bf147b: 0-5836 and 6394-9131; 5837-6393 are the same. `tools/seektest.mjs`: 0 differing.

@@ -45,7 +45,7 @@ const imageSpan = (tex) =&gt; (dst, i, end, u, v, du, dv) =&gt; {     // dst = t
 </pre>
 <dl class="facts">
 <dt>Modes</dt><dd>3 textured (tex32), 4 env 8 bit (palette &amp; 0xfcfcfc), 2 lit (64K ramp [light:texel]), 0x84 two textures (64K table), 0x24 alpha glass</dd>
-<dt>Fidelity</dt><dd>0 to 15 of 307,200 pixels differ in the 26 scene pictures checked (the last bits of the x87 registers); colour tables identical</dd>
+<dt>Fidelity</dt><dd>0 to 16 of 307,200 pixels differ in the 26 scene pictures checked (the last bits of the x87 registers); colour tables identical</dd>
 <dt>Speed</dt><dd>1.6 - 4.5 ms per frame in node 22 for the five scenes (tentacle: 2741 triangles)</dd>
 <dt>Code</dt><dd><code>docs/js/fx/scene3d-raster.js</code>, tables in <code>scene3d-tex.js</code></dd>
 </dl>

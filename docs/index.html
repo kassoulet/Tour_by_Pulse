@@ -87,8 +87,8 @@ addEvent blend blendpa {SCREEN EFXLAYER} {SCREEN} {1}
 
 <section class="wrap" id="check">
   <h2>How faithful is the port?</h2>
-  <p>Each effect was compared with the original function running in the emulator on the same input: 2D effects, volumes, <em>cellrd</em>, <em>reebok</em> and <em>echo5</em> are bit-identical or differ in a few pixels; the 3D objects differ in single pixels, at most 31 of 307,200 per picture in the windows compared. Then pictures of the whole demo were compared, at the port's rate:
-  windows at 16 places of the script, and 8 pictures every 4 seconds that were not used while correcting. <strong>Of those 176 pictures 122 are identical; in the others at most 28 pixels differ.</strong> The original draws as fast as the PC allows, without waiting for the screen; the port always computes 59.94 pictures a second, the refresh of its 640x480 mode.
+  <p>Each effect was compared with the original function running in the emulator on the same input: 2D effects, volumes, <em>cellrd</em>, <em>reebok</em> and <em>echo5</em> are bit-identical or differ in a few pixels; the 3D objects differ in single pixels, at most 28 of 307,200 per picture in the windows compared. Then pictures of the whole demo were compared, at the port's rate:
+  windows at 14 places of the script, and 8 pictures every 4 seconds that were not used while correcting. <strong>Of those 176 pictures 128 are identical; in the others at most 28 pixels differ.</strong> The original draws as fast as the PC allows, without waiting for the screen; the port always computes 59.94 pictures a second, the refresh of its 640x480 mode.
   What is left is probably the last bits of the PC's floating-point registers, which JavaScript does not have. Two details were needed to get there: the C library's <code>rand()</code> state is shared by the texture generator of <em>echo5</em>,
   the explosion of <em>bomb</em> and the dither noise of <em>cellrd</em> (so each must consume it exactly as the original), and the music clock has to be the player's, not a naive walk of the pattern effects (several channels set the speed on the same row).</p>
 </section>

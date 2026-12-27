@@ -15,10 +15,10 @@ export function computeNormals(P, I) {
     const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
     const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+    const r = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1); nx = f32(nx * r); ny = f32(ny * r); nz = f32(nz * r);
     N[a] += nx; N[a + 1] += ny; N[a + 2] += nz; N[b] += nx; N[b + 1] += ny; N[b + 2] += nz; N[c] += nx; N[c + 1] += ny; N[c + 2] += nz;
   }
-  for (let i = 0; i < N.length; i += 3) { const l = Math.hypot(N[i], N[i + 1], N[i + 2]) || 1; N[i] /= l; N[i + 1] /= l; N[i + 2] /= l; }
+  for (let i = 0; i < N.length; i += 3) { const r = 1 / (Math.sqrt(N[i] * N[i] + N[i + 1] * N[i + 1] + N[i + 2] * N[i + 2]) || 1); N[i] *= r; N[i + 1] *= r; N[i + 2] *= r; }
   return N;
 }
 
@@ -146,7 +146,10 @@ export function loadScene(file, assets) {
       const so = new SceneObject(o.name); so.kind = 'exp'; so.keys = o.pos.map((k) => ({ frame: k.frame, v: k.v, tension: k.tension, continuity: k.continuity, bias: 0, linear: k.linear }));
       so.M = o.tm.slice(0, 9); so.pivot = o.pivot.slice(); const t = o.tm.slice(9, 12), iM = inv3(so.M), n = o.positions.length / 3;
       so.P0 = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) { const x = o.positions[i * 3] - t[0], y = o.positions[i * 3 + 1] - t[1], z = o.positions[i * 3 + 2] - t[2]; for (let k = 0; k < 3; k++) so.P0[i * 3 + k] = x * iM[k] + y * iM[3 + k] + z * iM[6 + k]; }
+      // file -> object space: the inverse matrix is kept as float32, its translation is made from the undivided inverse (checked on the memory of hires.exp)
+      const [a, b, c, d, e, g, h, k, l] = so.M, det = a * (e * l - g * k) - b * (d * l - g * h) + c * (d * k - e * h);
+      const I = iM.map(f32), T = [0, 1, 2].map((q) => f32(f32(-(t[0] * f32(iM[q] * det) + t[1] * f32(iM[3 + q] * det) + t[2] * f32(iM[6 + q] * det))) / det));
+      for (let i = 0; i < n * 3; i += 3) for (let k = 0; k < 3; k++) so.P0[i + k] = o.positions[i] * I[k] + o.positions[i + 1] * I[3 + k] + o.positions[i + 2] * I[6 + k] + T[k];
       so.P = Float32Array.from(so.P0); so.idx = o.indices; so.tmat = o.tmat; so.N = computeNormals(so.P0, so.idx);
       if (o.uvs && o.triUV) { // uv per polygon corner (the original copies them into the vertex record just before drawing each polygon)
         so.UVc = new Float32Array(o.indices.length * 2);
