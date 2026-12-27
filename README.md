@@ -83,16 +83,16 @@ Not checked: Chrome, full screen, the sound (never listened to).
 
 libopenmpt goes to the next row when it is sent to a time; the player then let the picture run up to 10 % faster or slower until both agreed. Now the picture's time comes from the audio clock without its steps (`docs/js/playclock.js`), and the module starts at the picture's time to the sample (`setPosAt`, added to `docs/vendor/chiptune3/chiptune3.worklet.js`).
 
-| music minus picture, ms (Firefox, 48 kHz, 2026-12-27) | before | now |
+| music minus picture, ms (Firefox, 48 kHz, 2026-12-27) | before | now, two runs |
 |---|---|---|
-| played from the start | -6.4 | -2.7 |
-| after 8 jumps, from 0.4 s after each on | -12.9 to +26.1 | -4.1 to -0.8 |
-| after a pause | -12.7 | +1.3 |
-| after 20 s of playing | -11.6 | -2.7 |
-| played again from the end | -7.9 | -0.9 |
+| played from the start | -6.4 | -2.7, +1.1 |
+| after 8 jumps, from 0.4 s after each on | -12.9 to +26.1 | -4.1 to -0.8, -3.9 to +2.0 |
+| after a pause | -12.7 | +1.3, -3.2 |
+| after 20 s of playing | -11.6 | -2.7, -2.3 |
+| played again from the end | -7.9 | -0.9, +5.6 |
 
-`node tools/musictest.mjs` (headless, muted) records the samples the player really puts out, finds them again in an uninterrupted rendering of the module and compares them with the picture's time at every refresh; one run each, the new one with a load of about 10 from other programs. It fails on the old player (`WEB=DIR` serves another copy).
-Right after a jump (0.25 s recorded at once, with a load above 10 from other programs): before -25.5 to +33.6 ms, now -22.8 to -1.1 (three of eight beyond 8 ms); repeated with a load of 5: now -5.7 to +2.8 ms.
+`node tools/musictest.mjs` (headless, muted) records the samples the player really puts out, finds them again in an uninterrupted rendering of the module and compares them with the picture's time at every refresh; the old player was run once; the new runs had a load of 10 and 6 from other programs. It fails on the old player (`WEB=DIR` serves another copy).
+Right after a jump (0.25 s recorded at once, with a load above 10 from other programs): before -25.5 to +33.6 ms, now -22.8 to -1.1 (three of eight beyond 8 ms); repeated with a load of 5 to 7: before -11.5 to +78.3 ms, now -5.7 to +2.8 ms.
 The table of row times (`docs/assets/xm_times.json`) agrees with the module as played in all 1593 rows (within the 2.7 ms this can resolve).
 The pictures at the 8 jump times are the same as before (`--pictures`). Not checked: the delay of the sound card and the screen, 44.1 kHz, Chrome, the sound by ear.
 
