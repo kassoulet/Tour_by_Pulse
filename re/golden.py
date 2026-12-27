@@ -8,6 +8,12 @@ from emucore import mu,B,ireg,w
 from unicorn import *
 E.install_heap()
 st=E.load_snapshot(E.HERE+'/state.bin')
+# state.bin was made with the emulator's FPU at 24 bit precision, which gave one of cellrd's 1024 colours another value (0xffccff for 0xffcbff,
+# B=31 A=0): build that table (0x14f2c4) again at the precision a DOS program starts with.
+def rebuild_palette():
+    from unicorn.x86_const import UC_X86_REG_FPCW
+    mu=E.mu; mu.reg_write(UC_X86_REG_FPCW,0x37f); sp=st['regs']['ESP']-4; mu.mem_write(sp,struct.pack('<I',0x105d84)); mu.reg_write(E.R('ESP'),sp); mu.emu_start(0x14f2c4,0x105d84); mu.reg_write(E.R('ESP'),sp+4)
+rebuild_palette()
 try: TIMES=json.load(open(E.HERE+'/xm_times.json'))
 except OSError: TIMES=[[r*0.12+o*64*0.12 for r in range(64)] for o in range(32)]   # placeholder: 0.12 s/row, 64 rows (real XM missing)
 MAIL=0x70000      # [0]=time 16.16 s, [4]=order<<16|row<<8

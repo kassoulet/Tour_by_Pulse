@@ -7,6 +7,9 @@
   <title>TOUR (Pulse / Pygmy Projects / Virtual Dreams, 1998) - effects,
 engine and scenes</title>
   <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
     code{white-space: pre-wrap;}
     span.smallcaps{font-variant: small-caps;}
     div.columns{display: flex; gap: min(4vw, 1.5em);}
@@ -165,8 +168,7 @@ id="toc-6-the-3d-renderer-scene-docsjsfxscene3djs">6. The 3D renderer
 (<code>scene</code>, <code>docs/js/fx/scene3d*.js</code>)</a>
 <ul>
 <li><a href="#61-pipeline" id="toc-61-pipeline">6.1 Pipeline</a></li>
-<li><a href="#62-fillers-approximated"
-id="toc-62-fillers-approximated">6.2 Fillers (approximated)</a></li>
+<li><a href="#62-fillers" id="toc-62-fillers">6.2 Fillers</a></li>
 <li><a href="#63-mesh-modifying-effects"
 id="toc-63-mesh-modifying-effects">6.3 Mesh-modifying effects</a></li>
 </ul></li>
@@ -249,27 +251,31 @@ function</td>
 bit-identical</td>
 </tr>
 <tr>
+<td>JPEG pictures</td>
+<td>the 10 decoded pictures checked are identical to the original's in
+memory (<code>tools/test-jpeg.mjs</code>)</td>
+</tr>
+<tr>
 <td>3D pipeline (transform, shading, sort, clip)</td>
-<td>camera/vertex/normal/env-uv agree to ~1e-6; <strong>not
-bit-exact</strong></td>
+<td>positions agree to ~1e-5, screen positions to ~2e-4
+(<code>tools/cmp-scene.mjs</code>); the x87's extra bits between two
+stores are not copied</td>
 </tr>
 <tr>
 <td>3D fillers</td>
-<td><strong>approximated</strong>: same sampling positions, but
-floating-point plane gradients instead of the original's 16.16 patched
-immediates; silhouettes 99.7 % identical, interior mean error 0.3 - 1
-per channel</td>
+<td>same set-up, edge walk and fixed-point steps as the original; 0 to
+15 of 307,200 pixels differ in the 26 scene pictures checked
+(<code>tools/cmp-events.mjs</code>)</td>
 </tr>
 <tr>
-<td>tentacle / hires colour tables</td>
-<td><strong>fitted</strong> (tentacle LUT max error 3/255, hires alpha
-tables fitted); camel8 ramp is a measured table</td>
+<td>material colour tables</td>
+<td>computed as at 0x11d9fc-0x11f11e; 0 entries differ for tentacle,
+hires and camel8</td>
 </tr>
 <tr>
 <td>whole demo vs. the original run headless</td>
-<td>mean error <strong>1.2 / 255</strong> per channel, 93.6 % of pixels
-within 8 levels over 152 s (README). The JPEG decoder of the browser
-differs from the original's: ~1 level floor</td>
+<td>windows spread over the demo: many pictures identical, in the scenes
+with 3D objects single pixels differ (table in the README)</td>
 </tr>
 </tbody>
 </table>
@@ -572,14 +578,20 @@ unit normal; smooth lit mode
 <code>I = min((amb + sum max(0, n.d)/|d|) * 230.77, 254)</code> (ambient
 16/230.769). Vertex normals are the normalised sum of the unit normals
 of adjacent triangles. Checked against dumps of the original to ~1e-6.
-Geometry conventions found by testing: <code>.exp</code> objects are
-stored in world space; <code>.lwe</code> handedness is flipped on z; the
-<strong>last <code>.exp</code> TCB key has a zero incoming
-tangent</strong>. A real quirk of the original that the port reproduces:
-<code>tentacle.exp</code> has one rotation key and the original
-interpolates past the end of the key array (uninitialised heap), which
-makes the tentacle rotate about x by <code>1.58e-4 * t</code> rad.</p>
-<h3 id="62-fillers-approximated">6.2 Fillers (approximated)</h3>
+Geometry conventions: <code>.exp</code> objects are stored in world
+space; <code>.lwe</code> handedness is flipped on z and the loader turns
+the corners of each face round. <strong>End keys.</strong> The loader
+puts one more key behind each <code>.exp</code> track, at frame 65534,
+with the value of the last one. Its tangents are made like any other's,
+so a camera drifts on after its last real key. For a rotation track
+nobody sets that value: it is what the memory held before. In the
+emulator it is zero, except for <code>tentacle.exp</code> (0, 3.3125, 0,
+0), which therefore turns slowly about x (squad, 0x120588). The port has
+this value as a constant read from memory; on another machine it may
+have been another. <strong>Environment matrix.</strong> The normal is
+turned by the object's matrix without its size (127 / scale, 0x1524de)
+and is not brought back to length 1.</p>
+<h3 id="62-fillers">6.2 Fillers</h3>
 <p>There is no generic rasteriser. A template per (material mode, depth)
 is patched by its setup routine (see asm doc, section 1). The modes
 used:</p>
@@ -623,17 +635,24 @@ saturation</td>
 </tr>
 </tbody>
 </table>
-<p>The JS keeps the original sampling positions (start
-<code>(x + 0xfff0) &gt;&gt; 16</code>, end
-<code>(x + 0xffe0) &gt;&gt; 16</code>, same for rows) but computes
-plane-equation attributes in floating point:</p>
-<div class="sourceCode" id="cb9"><pre class="sourceCode js"><code class="sourceCode javascript"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>dst[ro <span class="op">+</span> x] <span class="op">=</span> tex[((((v0 <span class="op">+</span> dv<span class="op">*</span>x <span class="op">+</span> <span class="dv">65536</span>) <span class="op">|</span> <span class="dv">0</span>) <span class="op">&amp;</span> <span class="dv">255</span>) <span class="op">&lt;&lt;</span> <span class="dv">8</span>) <span class="op">|</span> (((u0 <span class="op">+</span> du<span class="op">*</span>x <span class="op">+</span> <span class="dv">65536</span>) <span class="op">|</span> <span class="dv">0</span>) <span class="op">&amp;</span> <span class="dv">255</span>)]<span class="op">;</span></span></code></pre></div>
-<p>This is the <strong>approximated</strong> part: silhouettes 99.7 %
-identical; interior differs by the original's 16.16 quantisation, 8-bit
-fraction packing and carry leaks, and the fitted colour tables. Speed
-1.6 - 4.5 ms/frame in node (tentacle: 2741 triangles). The 16-bit
-renderers and flare/particle paths exist in the binary but are
-unused.</p>
+<p>All set-ups share the edge walk (rows and right ends rounded with
+<code>+0xfff0 &gt;&gt; 16</code>, left ends with <code>+0xffe0</code>).
+They differ in how they step the coordinates:</p>
+<ul>
+<li>modes 3, 4 and 0x24 take the gradients from the plane through the
+three corners and keep the row values in long registers;</li>
+<li>modes 2 and 0x84 step along the left edge itself and store each row
+value with 16 fraction bits.</li>
+</ul>
+<p>If the three corners have the same v, 1 is taken off one or more of
+them, in the corner itself, so that the next triangles see it too
+(0x123535, 0x1239b9). In mode 2 one register holds the fraction of v
+above the light; a falling light carries into v. In mode 0x84 the second
+texture moves with 8 fraction bits. The port does the same:</p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode js"><code class="sourceCode javascript"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>dst[i] <span class="op">=</span> ramp[w <span class="op">&amp;</span> <span class="bn">0xff00</span> <span class="op">|</span> tex[(v <span class="op">&amp;</span> <span class="dv">255</span>) <span class="op">&lt;&lt;</span> <span class="dv">8</span> <span class="op">|</span> (u <span class="op">&gt;&gt;&gt;</span> <span class="dv">16</span>) <span class="op">&amp;</span> <span class="dv">255</span>]]<span class="op">;</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>u <span class="op">=</span> (u <span class="op">+</span> du) <span class="op">|</span> <span class="dv">0</span><span class="op">;</span> w <span class="op">=</span> (w <span class="op">+</span> dw) <span class="op">|</span> <span class="dv">0</span><span class="op">;</span> v <span class="op">+=</span> dv <span class="op">+</span> ((w <span class="op">&gt;&gt;&gt;</span> <span class="dv">0</span>) <span class="op">&lt;</span> (dw <span class="op">&gt;&gt;&gt;</span> <span class="dv">0</span>) <span class="op">?</span> <span class="dv">1</span> <span class="op">:</span> <span class="dv">0</span>)<span class="op">;</span>      <span class="co">// w = fraction of v &lt;&lt; 16 | light</span></span></code></pre></div>
+<p>The 16-bit renderers and flare/particle paths exist in the binary but
+are unused.</p>
 <h3 id="63-mesh-modifying-effects">6.3 Mesh-modifying effects</h3>
 <ul>
 <li><strong>displace247</strong> (script:
@@ -657,11 +676,14 @@ bit-identical to the original's.</li>
 chunk): every vertex is projected spherically around a Null object,
 looked up in the 256x256 map <code>Disp2.tga</code> (tiled 3 x 4) and
 pushed out by up to 2 units:
-<code>u = frac(1 - lon/2pi)*3, v = frac(0.5 - lat/pi)*4, h = Disp2[(floor(v*255)&amp;255)&lt;&lt;8 | floor(u*255)&amp;255], P = P0 + q/|q| * h * 2/255</code>.
-Exact to 2e-7 at t = 30; at t = 75 ~5 % of the vertices differ by one
-map texel (float32 rounding of the u/v chain). The modifier also uses
-the Null's rotation. The other projection types (planar, cylindrical)
-are in the code and not ported (no shipped file uses them).</li>
+<code>u = frac(1 - lon/2pi)*3, v = frac(0.5 - lat/pi)*4, h = Disp2[(floor(v*255)*256 + floor(u*255)) &amp; 65535], P = P0 + q/|q| * h * 2/255</code>.
+<code>u*255</code> runs to 765 and is <em>added</em>, so the second and
+third repeat of the map are read one and two rows further down
+(0x118a62). Exact to 2e-7 at t = 30; at t = 75 ~5 % of the vertices
+differ by one map texel (float32 rounding of the u/v chain). The
+modifier also uses the Null's rotation. The other projection types
+(planar, cylindrical) are in the code and not ported (no shipped file
+uses them).</li>
 </ul>
 <h2
 id="7-the-volume-sequence-116---137-metaballs-plasma-marching-cubes">7.
@@ -783,9 +805,10 @@ Pillow: 39,179 - 67,895 for COUNTRYF/FENDERCL/SILVER/CAMELC, more than
 70,000 for the others except where listed).
 <code>createBuffer NAME 640 480 16 file</code> decodes into an
 <strong>RGB565</strong> surface (so the 16-&gt;32 blit tables of section
-3.4 apply), <code>... 32 file</code> into 0x00RRGGBB. The original uses
-its own JPEG decoder; the browser's differs slightly (README: ~1 level
-floor).</p>
+3.4 apply), <code>... 32 file</code> into 0x00RRGGBB. The original's
+JPEG library uses the fast integer inverse DCT and repeats the colour
+pixels without smoothing; browsers do neither, so the port has its own
+decoder (<code>docs/js/jpeg.js</code>).</p>
 <table>
 <thead>
 <tr>

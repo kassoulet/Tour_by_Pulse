@@ -1,4 +1,3 @@
-globalThis.__tourSpin = 1.5819e-4;
 // tools/test-scene3d-render.mjs - whole-frame comparison of the JS `scene` effect with the original (frames rendered by re/dt_scene3d/golden3d.py on a black SCREEN).
 // usage: node tools/test-scene3d-render.mjs [name ...] [--png]     (needs build/raw: python3 tools/mkraw.py)
 import fs from 'node:fs';

@@ -40,7 +40,7 @@ Then: animate objects 0x120588 / lights 0x1213ac / camera, render 0x125990.
 .exp materials: name[16], 5 x texture name[13], 9 floats (ambient, diffuse, specular rgb), u8 shininess, opacity, mode, flags. PNG textures are 8 bit paletted 256x256 (indices kept), jpg is converted to 0x00RRGGBB.
 
 ### Vertex shading (0x181d5c, verified against dumps to 1e-5)
-* camera space unit normal `n_c = M n` -> env map coordinates `u = 127*n_c.x + 128`, `v = 127*n_c.y + 128` (modes 4 / 0x24 / 0x84).
+* camera space unit normal `n_c = M n` -> env map coordinates `u = 127*n_c.x + 128`, `v = 127*n_c.y + 128` (modes 4 / 0x24 / 0x84). The matrix is divided by the object's size (`obj+0x200..0x208`, 0x1524de); the result is not normalised.
 * mode 3 (lwe): `u = uv.u*255`, `v = uv.v*255` (file uv). `.exp` uv are stored **per polygon corner** and written into the vertex record just before the polygon is drawn: `u = uv.u*256`, `v = -uv.v*256`.
 * mode 2 light: `I = min((amb + sum_lights max(0, n.d)/|d|) * 230.769, 254)`, d = light - vertex in object space, ambient 16/230.769 = 0.06933 (230.769 = (224+16)/1.04, 1.04 = constant pushed in 0x10599c).
 * vertex normals: sum of the unit triangle normals of every triangle sharing the vertex, normalised (0x14cee6); for .lwe the winding is mirrored (the loader flips z).
@@ -48,15 +48,14 @@ Then: animate objects 0x120588 / lights 0x1213ac / camera, render 0x125990.
 ### Scene geometry conventions (verified)
 * `.exp` objects: stored in world space; the loader makes object space `p_o = (p_file - tm_translation) * tm3^-1`; world = `(p_o - pivot) * tm3 + position_key(t)`.
   Camera: `pos`, `target`, fov keys (TCB splines, as 73MS); right = forward x up(0,0,1), down = forward x right, forward; cam = R (w - pos).
-* **tentacle quirk**: tentacle.exp has a single rotation key; the original interpolates past the end of the key array, so a rotation about x by `angle = 1.5819e-4 * t` (t = scene frame, `obj+0x268 = t/65536`) shows up
-  in the emulated demo (it is *uninitialised heap* dependent: with truncated parameters the angle was 0). The port applies this angle for tentacle.exp.
+* **End keys**: every `.exp` track gets one more key at frame 65534 with the value of the last one (tangents as usual). Rotation: its quaternion is not set and holds old memory: 0 in all scenes of the emulated run except tentacle.exp, (0, 3.3125, 0, 0) at `[obj+0x220]+2*0x40`; squad with an end tangent of zero, not normalised (0x120588).
 * `.lwe`: LightWave handedness is flipped on z: object matrix = `S R(h,p,-b) S` with `S=diag(1,1,-1)`, translation `(x,y,-z)`; camera position = key as is, camera rows = `[col0(R), -col1(R), col2(R)]` of `R(h,p,-b)`.
 
 ## The unrdisp displacement modifier (lwe chunk 0x0b, class 0x118498/0x118b0c/0x118c94)
 75 byte record: `char texture[13]` ("Disp2.tga"), 46 bytes `{f32 size[3], center[3], ..., f32 tileU @+0x24 = 3, tileV @+0x28 = 4, u8 type @+0x2c = 2 (spherical), u8 axis @+0x2d = 0x0b (Y)}`, `f32 amplitude = 2.0`, `char target[12]` ("Null").
 Every frame (type 2, 0x118924): `q = P0 - NullPos(t)` (the Null object's key position, TCB); `(lon, lat) = spherical(-q.x, q.y, q.z)` (0x156414: `lon = -atan(a/c) (+pi if c<0)`, `lat = atan(b/sqrt(a^2+c^2))`);
-`u = frac(1 - lon/2pi)*3`, `v = frac(0.5 - lat/pi)*4`; `h = Disp2[(floor(v*255)&255)<<8 | floor(u*255)&255]` (256x256 byte map, the red channel of disp2.png);
-`P = P0 + q/|q| * h * 2/255`; normals are rebuilt (0x14cee6). Exact to 2e-7 in position at t = 30 (all 1106 vertices), ~5 % of the vertices differ by one map texel at t = 75 (float32 rounding of the u/v chain).
+`u = frac(1 - lon/2pi)*3`, `v = frac(0.5 - lat/pi)*4`; `h = Disp2[(floor(v*255)*256 + floor(u*255)) & 0xffff]` (u*255 runs to 765 and is added: 0x118a62) (256x256 byte map, the red channel of disp2.png);
+`P = P0 + q/|q| * h * 2/255`; normals are rebuilt (0x14cee6). Exact to 2e-6 in position (pictures 3140 and 3660).
 Other projection types/axes (planar 0, cylindrical 1, axis X/Z) exist in 0x156568 and are not implemented (no shipped file uses them).
 
 ## The fillers (the self-modifying code)
@@ -67,16 +66,14 @@ attribute gradients from the three vertices (plane equation), left edge correcte
 * mode 3: `dst = tex32[v<<8|u]`.
 * mode 4 (box3): `dst = pal32[tex8[v<<8|u]]`, `pal32 = palette & 0xfcfcfc`.
 * mode 2 (camel8): `dst = lut[(L<<8) | tex8[v<<8|u]]`, `L` interpolated (integer part of ebx's high byte, packed with the v fraction in the same register).
-  The 64K colour ramp (built by 0x1570c0) = `pal * diffuse-ramp(L) + specular-ramp(L)`, ambient 0.141 up to L=16, linear diffuse to L=224, specular `pow`-like ramp to 255 above 224; the port embeds the measured white/black texel columns.
+  The 64K colour ramp (built by 0x1570c0) = `pal * diffuse-ramp(L) + specular-ramp(L)`, ambient 0.141 up to L=16, linear diffuse to L=224, specular `pow`-like ramp to 255 above 224; computed in `scene3d-tex.js`, 0 of 65536 entries differ.
 * mode 0x84 (tentacle): two 8-bit textures with their own coordinate pair (file uv -> crater in bl/bh, env uv -> pink in cl/ch, the second pair uses 8-bit fractions in dl/dh): `dst = lut[(pink<<8) | crater]`,
-  lut ~ `clamp(0.746*(P+C) - 1.6)` per channel (symmetric; fitted, max error 3 of 255 against the 64K dump).
-* mode 0x24 (hires): pass 1 per pixel: `c32[uv]` (redio colour * alpha/63) and alpha row `a = floor(avg(pink palette rgb)*63/255)` -> scanline buffer, pass 2 (0x16afd2): `dst = c32 + mul[a][dst_channel]`
+  `lut = min(255, 3*(P+C))` per channel, palettes with 6 bits (0x108f88, 0x108fef), 0 of 65536 entries differ.
+* mode 0x24 (hires): pass 1 per pixel: `c32[uv]` (redio colour * alpha/63) and alpha row `a = floor(sum of the pink palette's 6 bit rgb / 3)` -> scanline buffer, pass 2 (0x16afd2): `dst = c32 + mul[a][dst_channel]`
   with `mul[a][d] = floor(d*(63-a)/63)` (table at 0x2a033a8), packed add without saturation.
 
 ## Not reproduced exactly
-* fixed point of the original (gradients quantised to 16.16, 8-bit fraction packing in dl/dh, carry leaks of the packed adds) -> a few % of pixels differ by one texel; silhouettes match 99.7 %.
-* tentacle LUT / hires colour and alpha tables are fitted formulas (their builders in matmgr.c 0x11e3xx were not ported); the camel8 ramp is a measured table.
-* near-plane / frustum clipping follows 0x158c30 but the original's float32 intermediate rounding is not copied.
+* what the x87 keeps beyond double precision between two stores is not copied: 0 to 15 pixels differ in the 26 scene pictures checked, mostly at edges (numbers: `re/NOTES.md`).
 * 16 bit target (RGB565) renderers and the flat-lit / flare / particle paths are not ported (unused by script.unr).
 
 ## API for other effects (`ctx.engine.events.find(name).state`)
@@ -84,7 +81,6 @@ attribute gradients from the three vertices (plane equation), left edge correcte
 (positions in object space; used by marchingcubes every frame, `box01` of `test`), `getScene()`.
 
 ## Whole-demo corrections (continuous reference re/golden/full)
-* `.exp` TCB tracks: the **last key has a zero incoming tangent** (camera tentacle.exp t=620: error 1.7 -> 0.003 with it); `.lwe` keys keep the plain end tangent.
 * The unrdisp modifier uses the Null's rotation too: `q = S R(h,p,-b) S * (P0 - NullPos)` (matrix 0x150 = inverse of the Null's world matrix); the bubble now matches at scene times 210-499 (the Null turns 90 deg at frame 299, banks 40 deg at 400).
 * bomb: the rand() state at creation in the continuous original run is 0xfc0b2df1 (re/dt_scene3d/seed_at.py; cellrd's steps consumed rand() since 0x565bb039). The per-face state of the port (offsets, dir, dist, speed) is bit-identical to the original's (re/dt_scene3d/bomb_at.py).
 * mean error per 10 s bin against re/golden/full (before -> after): 50-60 2.20 -> 1.14, 60-70 16.33 -> 1.73, 70-80 3.32 -> 2.05, 80-90 4.07 -> 1.32, overall 3.74 -> 2.33.

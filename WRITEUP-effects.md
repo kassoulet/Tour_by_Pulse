@@ -16,10 +16,11 @@ Everything quoted as "verified" is taken from `re/*.md` and `docs/notes/*.html`,
 | `echo5`, `reebok` | 300 resp. 80 consecutive frames: 0 differing bytes |
 | `cellrd` | tables, palette, noise, A, B and screen identical for 400 frames (800 steps) |
 | volume effects, metaballs, marching cubes | float-for-float identical (4096/4096), 5 volumes of marching cubes bit-identical |
-| 3D pipeline (transform, shading, sort, clip) | camera/vertex/normal/env-uv agree to ~1e-6; **not bit-exact** |
-| 3D fillers | **approximated**: same sampling positions, but floating-point plane gradients instead of the original's 16.16 patched immediates; silhouettes 99.7 % identical, interior mean error 0.3 - 1 per channel |
-| tentacle / hires colour tables | **fitted** (tentacle LUT max error 3/255, hires alpha tables fitted); camel8 ramp is a measured table |
-| whole demo vs. the original run headless | mean error **1.2 / 255** per channel, 93.6 % of pixels within 8 levels over 152 s (README). The JPEG decoder of the browser differs from the original's: ~1 level floor |
+| JPEG pictures | the 10 decoded pictures checked are identical to the original's in memory (`tools/test-jpeg.mjs`) |
+| 3D pipeline (transform, shading, sort, clip) | positions agree to ~1e-5, screen positions to ~2e-4 (`tools/cmp-scene.mjs`); the x87's extra bits between two stores are not copied |
+| 3D fillers | same set-up, edge walk and fixed-point steps as the original; 0 to 15 of 307,200 pixels differ in the 26 scene pictures checked (`tools/cmp-events.mjs`) |
+| material colour tables | computed as at 0x11d9fc-0x11f11e; 0 entries differ for tentacle, hires and camel8 |
+| whole demo vs. the original run headless | windows spread over the demo: many pictures identical, in the scenes with 3D objects single pixels differ (table in the README) |
 
 Not ported (unused by `script.unr`): 16-bit target renderers, flat-lit/flare/particle paths, zoom, colormap, matrix, dither, edges, wave, lowpass, other `echo*` variants, `volumesprites`, other displacement-modifier projections.
 
@@ -174,11 +175,13 @@ polys.sort((p, q) => q.k - p.k || p.s - q.s);        // far first, creation orde
 ```
 Shading is per vertex: environment mapping `u = 127 nx + 128, v = 127 ny + 128` from the camera-space unit normal; smooth lit mode `I = min((amb + sum max(0, n.d)/|d|) * 230.77, 254)`
 (ambient 16/230.769). Vertex normals are the normalised sum of the unit normals of adjacent triangles. Checked against dumps of the original to ~1e-6.
-Geometry conventions found by testing: `.exp` objects are stored in world space; `.lwe` handedness is flipped on z; the **last `.exp` TCB key has a zero incoming tangent**.
-A real quirk of the original that the port reproduces: `tentacle.exp` has one rotation key and the original interpolates past the end of the key array (uninitialised heap), which makes the
-tentacle rotate about x by `1.58e-4 * t` rad.
+Geometry conventions: `.exp` objects are stored in world space; `.lwe` handedness is flipped on z and the loader turns the corners of each face round.
+**End keys.** The loader puts one more key behind each `.exp` track, at frame 65534, with the value of the last one. Its tangents are made like any other's, so a camera drifts on after its last real key.
+For a rotation track nobody sets that value: it is what the memory held before. In the emulator it is zero, except for `tentacle.exp` (0, 3.3125, 0, 0), which therefore turns slowly about x (squad, 0x120588).
+The port has this value as a constant read from memory; on another machine it may have been another.
+**Environment matrix.** The normal is turned by the object's matrix without its size (127 / scale, 0x1524de) and is not brought back to length 1.
 
-### 6.2 Fillers (approximated)
+### 6.2 Fillers
 There is no generic rasteriser. A template per (material mode, depth) is patched by its setup routine (see asm doc, section 1). The modes used:
 
 | mode | scene | pixel |
@@ -186,15 +189,20 @@ There is no generic rasteriser. A template per (material mode, depth) is patched
 | 3 | unrdisp (bubble) | `dst = tex32[v<<8 | u]` |
 | 4 | box3 (glass cube) | `dst = pal32[tex8[v<<8 | u]]`, `pal32 = palette & 0xfcfcfc` |
 | 2 | camel8 (city) | `dst = lut[(L<<8) | tex8[...]]`, L = interpolated light, a 64K ramp built at load |
-| 0x84 | tentacle | two 8-bit textures (file uv and env uv): `dst = lut[(pink<<8) | crater]`, lut ~ `clamp(0.746(P+C) - 1.6)` per channel |
+| 0x84 | tentacle | two 8-bit textures (file uv and env uv): `dst = lut[(pink<<8) | crater]`, `lut = min(255, 3*(P+C))` per channel, P and C with 6 bits (0x108f88) |
 | 0x24 | hires (glass) | two passes: `c32` premultiplied by alpha, then `dst = c32 + mul[a][dst]`, `mul[a][d] = floor(d(63-a)/63)`, packed add without saturation |
 
-The JS keeps the original sampling positions (start `(x + 0xfff0) >> 16`, end `(x + 0xffe0) >> 16`, same for rows) but computes plane-equation attributes in floating point:
+All set-ups share the edge walk (rows and right ends rounded with `+0xfff0 >> 16`, left ends with `+0xffe0`). They differ in how they step the coordinates:
+* modes 3, 4 and 0x24 take the gradients from the plane through the three corners and keep the row values in long registers;
+* modes 2 and 0x84 step along the left edge itself and store each row value with 16 fraction bits.
+
+If the three corners have the same v, 1 is taken off one or more of them, in the corner itself, so that the next triangles see it too (0x123535, 0x1239b9).
+In mode 2 one register holds the fraction of v above the light; a falling light carries into v. In mode 0x84 the second texture moves with 8 fraction bits. The port does the same:
 ```js
-dst[ro + x] = tex[((((v0 + dv*x + 65536) | 0) & 255) << 8) | (((u0 + du*x + 65536) | 0) & 255)];
+dst[i] = ramp[w & 0xff00 | tex[(v & 255) << 8 | (u >>> 16) & 255]];
+u = (u + du) | 0; w = (w + dw) | 0; v += dv + ((w >>> 0) < (dw >>> 0) ? 1 : 0);      // w = fraction of v << 16 | light
 ```
-This is the **approximated** part: silhouettes 99.7 % identical; interior differs by the original's 16.16 quantisation, 8-bit fraction packing and carry leaks, and the fitted colour tables.
-Speed 1.6 - 4.5 ms/frame in node (tentacle: 2741 triangles). The 16-bit renderers and flare/particle paths exist in the binary but are unused.
+The 16-bit renderers and flare/particle paths exist in the binary but are unused.
 
 ### 6.3 Mesh-modifying effects
 * **displace247** (script: `{wscene1 Box02 0.3 -0.04 0.17+0.04*sin(Frame*0.002)}`) wobbles every vertex of one object radially: `v' = c + (v-c)*(1 + A sin(|v-c| F + Frame S))`. A, S, F are script expressions evaluated per frame.
@@ -203,7 +211,8 @@ Speed 1.6 - 4.5 ms/frame in node (tentacle: 2741 triangles). The 16-bit renderer
   `centre' = g + dir*|c-g|*(1 + speed*d)`, speed = `(1.2 - |c-g|/max) * (rand()/32768 + 0.3)`. `rand()` is the Watcom LCG (`seed*0x41c64e6d + 0x3039`, `>>16 & 0x7fff`), so the explosion is the same each run: the seed in the
   continuous original run is 0xfc0b2df1 at creation (cellrd consumed rand() since 0x565bb039). The per-face state is bit-identical to the original's.
 * **unrdisp displacement modifier** (an `.lwe` chunk): every vertex is projected spherically around a Null object, looked up in the 256x256 map `Disp2.tga` (tiled 3 x 4) and pushed out by up to 2 units:
-  `u = frac(1 - lon/2pi)*3, v = frac(0.5 - lat/pi)*4, h = Disp2[(floor(v*255)&255)<<8 | floor(u*255)&255], P = P0 + q/|q| * h * 2/255`.
+  `u = frac(1 - lon/2pi)*3, v = frac(0.5 - lat/pi)*4, h = Disp2[(floor(v*255)*256 + floor(u*255)) & 65535], P = P0 + q/|q| * h * 2/255`.
+  `u*255` runs to 765 and is *added*, so the second and third repeat of the map are read one and two rows further down (0x118a62).
   Exact to 2e-7 at t = 30; at t = 75 ~5 % of the vertices differ by one map texel (float32 rounding of the u/v chain). The modifier also uses the Null's rotation.
   The other projection types (planar, cylindrical) are in the code and not ported (no shipped file uses them).
 
@@ -248,7 +257,7 @@ Previews (made from `re/assets_raw/` with Pillow, resized): [`figures/tour_pictu
 
 ### 10.1 Full-screen pictures (JPEG, 640x480 true colour)
 All 640x480 JPEGs, true colour (distinct-colour counts measured with Pillow: 39,179 - 67,895 for COUNTRYF/FENDERCL/SILVER/CAMELC, more than 70,000 for the others except where listed). `createBuffer NAME 640 480 16 file` decodes into an **RGB565** surface (so the 16->32 blit tables of section 3.4 apply),
-`... 32 file` into 0x00RRGGBB. The original uses its own JPEG decoder; the browser's differs slightly (README: ~1 level floor).
+`... 32 file` into 0x00RRGGBB. The original's JPEG library uses the fast integer inverse DCT and repeats the colour pixels without smoothing; browsers do neither, so the port has its own decoder (`docs/js/jpeg.js`).
 
 | file | offset | bytes | used as |
 |---|---|---|---|

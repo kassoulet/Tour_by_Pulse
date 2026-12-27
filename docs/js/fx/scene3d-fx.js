@@ -4,7 +4,7 @@
 //   bomb         (init 0x112868 run 0x112ca8)  explosion: every triangle is flown out of the object centre, speed random per face
 // params "SCENE OBJECT e0 e1 e2" (A, S, F expressions of Frame) resp. "SCENE OBJECT expr" for bomb.  Frame = centiseconds since the first run of the effect.
 import { FX } from '../core.js';
-import { computeNormals } from './scene3d-scene.js';
+import { quickNormals } from './scene3d-scene.js';
 import { sceneByName } from './scene3d.js';
 
 const words = (s) => s.trim().split(/\s+/);
@@ -33,7 +33,7 @@ FX.register('displace247', {
     const F = ev.local, A = st.e[0](F), S = st.e[1](F), Fq = st.e[2](F), ph = Math.fround(F * S), n = st.dist.length, P = st.o.P, r = st.rel, d = st.dist, c = st.c;
     if (P.length !== n * 3) return;   // mesh was replaced (marching cubes): nothing to do
     for (let i = 0; i < n; i++) { const s = 1 + A * Math.sin(d[i] * Fq + ph); P[i * 3] = r[i * 3] * s + c[0]; P[i * 3 + 1] = r[i * 3 + 1] * s + c[1]; P[i * 3 + 2] = r[i * 3 + 2] * s + c[2]; }
-    st.o.N = computeNormals(P, st.o.idx, false);
+    quickNormals(P, st.o.idx, st.o.N);
   },
 });
 
@@ -46,7 +46,7 @@ FX.register('displacenorm', {
     const F = ev.local, A = st.e[0](F), S = st.e[1](F), Fq = st.e[2](F), ph = Math.fround(F * S), n = st.dist.length, P = st.o.P, b = st.base, N = st.nrm;
     if (P.length !== n * 3) return;
     for (let i = 0; i < n; i++) { const s = A * Math.sin(st.dist[i] * Fq + ph); P[i * 3] = N[i * 3] * s + b[i * 3]; P[i * 3 + 1] = N[i * 3 + 1] * s + b[i * 3 + 1]; P[i * 3 + 2] = N[i * 3 + 2] * s + b[i * 3 + 2]; }
-    st.o.N = computeNormals(P, st.o.idx, false);
+    quickNormals(P, st.o.idx, st.o.N);
   },
 });
 

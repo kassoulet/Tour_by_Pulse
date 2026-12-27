@@ -38,17 +38,14 @@ image has to be loaded writable). The inner loops are tiny. Texture coordinates 
 161b80  mov  eax, dword ptr [eax*4 + 0x2055a0]     ; row start pointer table
 </pre>
 <pre class="js">
-// scene3d-raster.js: same sampling positions, plane-equation attributes in floating point
-function fillENV32(dst, ro, xs, xe, y) {            // dst = tex32[(v&lt;&lt;8)|u]
-  const u0 = P[0] + P[2]*y, du = P[1], v0 = P[3] + P[5]*y, dv = P[4];
-  for (let x = xs; x &lt; xe; x++)
-    dst[ro + x] = tex[((((v0 + dv*x + 65536) | 0) &amp; 255) &lt;&lt; 8) | (((u0 + du*x + 65536) | 0) &amp; 255)];
-}
-xs = Math.ceil(xl - (1 - 0xfff0/65536)); xe = Math.ceil(xr - (1 - 0xffe0/65536));   // (x+0xfff0)&gt;&gt;16, (x+0xffe0)&gt;&gt;16
+// scene3d-raster.js: the same 16.16 steps
+const imageSpan = (tex) =&gt; (dst, i, end, u, v, du, dv) =&gt; {     // dst = tex32[(v&lt;&lt;8)|u]
+  for (; i &lt; end; i++, u = (u + du) | 0, v = (v + dv) | 0) dst[i] = tex[(v &gt;&gt;&gt; 8) &amp; 0xff00 | (u &gt;&gt;&gt; 16) &amp; 255];
+};
 </pre>
 <dl class="facts">
 <dt>Modes</dt><dd>3 textured (tex32), 4 env 8 bit (palette &amp; 0xfcfcfc), 2 lit (64K ramp [light:texel]), 0x84 two textures (64K table), 0x24 alpha glass</dd>
-<dt>Fidelity</dt><dd>silhouettes: 99.7 % of the covered pixels identical; interior mean error 0.3-1 per channel (the original's fixed-point rounding, fitted colour tables)</dd>
+<dt>Fidelity</dt><dd>0 to 15 of 307,200 pixels differ in the 26 scene pictures checked (the last bits of the x87 registers); colour tables identical</dd>
 <dt>Speed</dt><dd>1.6 - 4.5 ms per frame in node 22 for the five scenes (tentacle: 2741 triangles)</dd>
 <dt>Code</dt><dd><code>docs/js/fx/scene3d-raster.js</code>, tables in <code>scene3d-tex.js</code></dd>
 </dl>
