@@ -72,9 +72,29 @@ What was corrected on 2026-12-27 (JPEG decoding, triangle fillers, colour tables
 **Read from memory, not derived**: the rotation of the tentacle's last key, (0, 3.3125, 0, 0). The original never sets it and uses what the memory held; on another machine it may have been another. The random state at the explosion (12.35) also comes from an emulated run, at 30 pictures/s.
 **The reference had one fault of its own**: the snapshot `re/state.bin` was made with the emulator's FPU at 24 bit precision, which changed one of the 1024 colours of `cellrd`. `golden.py` now computes that table again.
 
+**In Firefox** with the present player (2026-12-27, evening, `node tools/fftest.mjs`, load 2 to 5): at 60 Hz, 15 places from 3 to 143 s, 59.9 to 60.3 new pictures/s; on a simulated 144 Hz screen, 6 places from 6 to 141 s, 59.9 to 60.3.
+Pause + jump gives the same picture as playing at all of them, slowest jump 64 ms, worst single picture 33 ms, page errors 0. The paragraph below was measured with the player before that.
+
 **In Firefox** (headless, muted, on this machine with a load of 1 to 2; `node tools/fftest.mjs 60 $(seq -s, 1 5 147)`, the same with `144`), tested every 5 s, 30 places: 60.0 to 60.3 new pictures/s at 60 Hz,
 59.8 to 60.3 on a simulated 144 Hz screen. The 60 Hz run was repeated on 2026-12-27 after the corrections (the 144 Hz one was not): 60.0 to 60.4 new pictures/s, 1 to 7.4 ms per picture, worst single picture 19 ms, slowest jump 59 ms, page errors 0 (30 places, then 17 again after the last corrections). The music's position and the player's clock stay within 12 ms of each other as the player reports it (the audio output delay is not included, see below); a picture may be drawn up to 0.3 picture (5 ms) early to keep the motion even.
 Not checked: Chrome, full screen, the sound (never listened to).
+
+## Music and picture
+
+libopenmpt goes to the next row when it is sent to a time; the player then let the picture run up to 10 % faster or slower until both agreed. Now the picture's time comes from the audio clock without its steps (`docs/js/playclock.js`), and the module starts at the picture's time to the sample (`setPosAt`, added to `docs/vendor/chiptune3/chiptune3.worklet.js`).
+
+| music minus picture, ms (Firefox, 48 kHz, 2026-12-27) | before | now |
+|---|---|---|
+| played from the start | -6.4 | -2.7 |
+| after 8 jumps, from 0.4 s after each on | -12.9 to +26.1 | -4.1 to -0.8 |
+| after a pause | -12.7 | +1.3 |
+| after 20 s of playing | -11.6 | -2.7 |
+| played again from the end | -7.9 | -0.9 |
+
+`node tools/musictest.mjs` (headless, muted) records the samples the player really puts out, finds them again in an uninterrupted rendering of the module and compares them with the picture's time at every refresh; one run each, the new one with a load of about 10 from other programs. It fails on the old player (`WEB=DIR` serves another copy).
+Right after a jump (0.25 s recorded at once, with a load above 10 from other programs): before -25.5 to +33.6 ms, now -22.8 to -1.1 (three of eight beyond 8 ms); repeated with a load of 5: now -5.7 to +2.8 ms.
+The table of row times (`docs/assets/xm_times.json`) agrees with the module as played in all 1593 rows (within the 2.7 ms this can resolve).
+The pictures at the 8 jump times are the same as before (`--pictures`). Not checked: the delay of the sound card and the screen, 44.1 kHz, Chrome, the sound by ear.
 
 ## Layout
 ```

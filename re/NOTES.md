@@ -44,3 +44,7 @@ Other values computed before the snapshot were not checked for the same fault.
 In the scenes with 3D objects at most 28 pixels differ. `echo5` and `reebok`: recorded without leaving pictures out (`r8.0:366 r16.30:558`) 365 of 366 and 556 of 558 pictures are exact, so the up to 315 (8.40) and 44 (17.30) pixels seen before came from the leaps of the recording, not from the port.
 Pictures not used while correcting (8 every 4 s, 2 to 102 s): 128 of 176 exact, at most 28 pixels differ.
 Changed pictures against 8bf147b: 0-5836 and 6394-9131; 5837-6393 are the same. `tools/seektest.mjs`: 0 differing.
+
+## Music where the picture is (2026-12-27, evening)
+* `docs/js/playclock.js` + `setPosAt` (same files as in the other ports) instead of `setPos` and a picture clock running up to 10 % off. Numbers in the README (`node tools/musictest.mjs`). The pictures are the same: no engine file changed, `tools/seektest.mjs` 378 jumps, 0 differing.
+* `docs/js/xmtime.js` skips two bytes too many in cells without the packing flag (`q += 4`, right is `q += 2`; found in 73 million seconds, same file). It is not used here as long as `xm_times.json` loads: that table is libopenmpt's own, 1593 rows checked against the module as played. Left as it is; it matters only if that file cannot be loaded.
