@@ -61,6 +61,8 @@ node tools/cmp-rate.mjs ~/tmp/claude/tour/r8.0 ~/tmp/claude/tour/r16.30 ~/tmp/cl
 
 **Check on pictures not used while correcting**: 8 pictures every 4 s from 2 s to 102 s, away from the windows used while correcting (22 places, 176 pictures): 128 exact, at most 28 pixels differ, by 122 at most. (The 28 are at 102 s, in `reebok`, where this recording had left out pictures before the window; see below.)
 
+A second such check on the final code: 6 pictures every 4 s from 3.7 to 147.7 s, the whole demo except 131.7 s (36 places, 216 pictures): 152 exact, at most 28 pixels differ, by 174 at most. Record at exactly 59.94047619: at 59.94 `echo5`, which adds up small steps, differs in up to 867 pixels.
+
 `golden_rate.py` needs unicorn (`pip install unicorn`) and `re/state.bin`; capstone only for the disassembly tools.
 
 So the port is close to pixel exact, but **not** exact: in the scenes with 3D objects single pixels differ. The likely reason is the last bits of the x87 registers, which JavaScript does not have, and the explosion (12.34) and the light, whose steps were not followed to the last bit; this was not proven pixel by pixel.
