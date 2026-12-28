@@ -54,7 +54,7 @@ for e in events (creation order): if (e.startOrder < curOrder || (== && e.startR
 | 2:11 - 2:29 | 22-24 | `camel8.exp` city with scrolling light band (`mapimage`) + `ppro` overlay |
 | 2:29 - end | 25 | `sleep.jpg`, `TheEnd` at 25:63 |
 
-(The note in `re/archive.md`: xmtime.js totals 154.56 s, libopenmpt reports 152.34 s; a 2.2 s mismatch is unexplained there, so the times in this table are as accurate as `xm_times.json`.)
+(The row times agree with the module as played in all 1593 rows, see the README; the demo ends with it at 152.34 s.)
 
 ## 3. The 2D building blocks (`docs/js/fx/basic2d.js`)
 
